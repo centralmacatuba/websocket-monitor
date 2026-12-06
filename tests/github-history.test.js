@@ -308,3 +308,24 @@ test('resets consecutive failures after a recovered incident even if recovery hi
   assert.deepEqual(result.events, [])
   assert.equal(calls.length, 3)
 })
+
+test('does not count maintenance-period failures toward the first post-maintenance incident', async () => {
+  const maintenanceEnd = Date.UTC(2026, 10, 27, 12)
+  const now = maintenanceEnd + 5 * 60 * 1000
+  const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
+  const body = [marker, '', '```json', JSON.stringify({
+    version: 1, service: 'eaglercraft-wisp', date: '2026-11-27',
+    samples: [[maintenanceEnd - 600000, 0, null, 8, 'connection_timeout'], [maintenanceEnd - 300000, 0, null, 8, 'connection_timeout'], [now, 0, null, 8, 'connection_timeout']],
+  }), '```'].join('\n')
+  const metricsIssue = { number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 101, body }] },
+  ])
+  const result = await syncIncidents([{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }], defaultEnv, {
+    fetchImpl, now, maintenances: [{ service: 'eaglercraft-wisp', startsAt: new Date(maintenanceEnd - 900000).toISOString(), endsAt: new Date(maintenanceEnd).toISOString(), status: 'completed' }],
+  })
+  assert.deepEqual(result.events, [])
+  assert.equal(calls.length, 3)
+})
