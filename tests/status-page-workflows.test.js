@@ -3,8 +3,6 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 
-const root = new URL('../', import.meta.url)
-
 async function loadWorker(fetchImpl = async () => new Response('network', { status: 200 })) {
   const source = await readFile(new URL('../status-page/sw.js', import.meta.url), 'utf8')
   const listeners = new Map()
@@ -82,4 +80,14 @@ test('reusable status workflow and caller retain least-privilege publication per
   assert.match(reusable, /id-token: write/)
   assert.doesNotMatch(reusable, /actions: read/)
   assert.match(reusable, /persist-credentials: false/)
+})
+
+test('navigation falls back to the offline page when the network is unavailable', async () => {
+  const worker = await loadWorker(async () => { throw new Error('offline') })
+  let responsePromise
+  worker.listeners.get('fetch')({
+    request: { method: 'GET', url: 'https://status.example.test/', mode: 'navigate' },
+    respondWith: (promise) => { responsePromise = promise },
+  })
+  assert.equal(await (await responsePromise).text(), 'offline')
 })
