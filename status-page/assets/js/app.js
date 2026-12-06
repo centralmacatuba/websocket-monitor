@@ -3,6 +3,14 @@ import { applyServiceFreshness } from './freshness.js'
 const $ = (selector) => document.querySelector(selector) 
 const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 const statusLabels = { operational: 'Operacional', degraded: 'Desempenho degradado', down: 'Indisponível', maintenance: 'Em manutenção', unknown: 'Sem dados recentes' }
+const safeStatus = (value) => Object.hasOwn(statusLabels, value) ? value : 'unknown'
+const safeBadgePath = (value) => typeof value === 'string' && /^\\.\\/badges\\/[a-z0-9-]+\\.svg$/i.test(value) ? value : null
+function safeIncidentUrl(value) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.hostname === 'github.com' && /^\\/[^/]+\\/[^/]+\\/issues\\/\\d+$/.test(url.pathname) ? url.href : null
+  } catch { return null }
+}
 const number = (value) => value == null ? '—' : new Intl.NumberFormat('pt-BR').format(value)
 const percent = (value) => value == null ? 'Coletando dados' : `${value.toFixed(3).replace('.', ',')}%`
 const dateTime = (value) => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : '—'
@@ -37,7 +45,8 @@ function renderServices(services) {
     const metrics = service.uptime ?? {}
     const values = ['24h', '7d', '30d'].map((key) => `<div class="metric"><strong>${percent(metrics[key]?.uptime)}</strong><span>Uptime ${key} · ${metrics[key]?.checks ?? 0} checks</span></div>`).join('')
     const latency = service.latencyMs == null ? '—' : `${number(service.latencyMs)} ms`
-    return `<article class="service-card"><div class="service-top"><span class="service-name"> ${escapeHtml(service.name)}</span><span class="status-pill ${service.status}">${service.statusReason === 'pending-confirmation' ? 'Falha pendente de confirmação' : (statusLabels[service.status] ?? statusLabels.unknown)}</span></div><div class="service-metrics">${values}</div><div class="service-foot"><span>Latência atual: ${latency}</span><span>${service.uptime?.['24h']?.checks ?? 0} verificações / 24h</span></div><div class="service-foot"><span>Última verificação</span><span>${dateTime(service.lastCheckedAt)}</span></div></article>`
+    const status = safeStatus(service.status)
+    return `<article class="service-card"><div class="service-top"><span class="service-name"> ${escapeHtml(service.name)}</span><span class="status-pill ${status}">${service.statusReason === 'pending-confirmation' ? 'Falha pendente de confirmação' : statusLabels[status]}</span></div><div class="service-metrics">${values}</div><div class="service-foot"><span>Latência atual: ${latency}</span><span>${service.uptime?.['24h']?.checks ?? 0} verificações / 24h</span></div><div class="service-foot"><span>Última verificação</span><span>${dateTime(service.lastCheckedAt)}</span></div></article>`
   }).join('')
 }
 
@@ -89,9 +98,13 @@ function renderIncidents(incidents) {
 
 function renderBadges(badges) {
   $('#badges').innerHTML = badges.map((badge) => {
-    const url = new URL(badge.path, document.baseURI).href
-    const markdown = `![${badge.label}](${url})`
-    return `<div class="badge-item"><img src="${badge.path}" alt="${badge.label}"><code>${markdown}</code></div>`
+    const path = safeBadgePath(badge.path)
+    if (!path) return ''
+    const url = new URL(path, document.baseURI)
+    if (url.origin !== location.origin) return ''
+    const label = escapeHtml(badge.label)
+    const markdown = escapeHtml(`![${badge.label}](${url.href})`)
+    return `<div class="badge-item"><img src="${escapeHtml(path)}" alt="${label}"><code>${markdown}</code></div>`
   }).join('')
 }
 
