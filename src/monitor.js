@@ -166,6 +166,7 @@ export async function runMonitor(env = process.env, options = {}) {
   const skipped = results.filter((result) => ['disabled', 'not_due'].includes(result.status)).length
   safeLog(log, 'info', `\nResultado: ${passed}/${checked.length} verificações aprovadas; ${failed} falhas; ${skipped} ignoradas.`)
 
+  let historySyncFailed = false
   if (env.GITHUB_TOKEN && env.GITHUB_REPOSITORY) {
     try {
       const published = await (options.publishHistory ?? publishGitHubHistory)(results, env, { now, fetchImpl: options.fetchImpl })
@@ -177,11 +178,12 @@ export async function runMonitor(env = process.env, options = {}) {
       }
     } catch {
       // Do not hide the actual relay result or leak API response bodies/secrets.
+      historySyncFailed = true
       safeLog(log, 'error', '[HISTORY] Não foi possível atualizar o histórico/notificações do GitHub.')
     }
   }
 
-  return failed === 0 ? 0 : 1
+  return failed === 0 && !historySyncFailed ? 0 : 1
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
