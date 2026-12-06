@@ -92,6 +92,6 @@ jobs:
       issues: read
       pages: write
       id-token: write
-    uses: ./.github/workflows/status-page.yml
+    uses: $/.github/workflows/status-page.yml
     secrets:
       CM_GITHUB_TOKEN: ${{ secrets.CM_GITHUB_TOKEN }}
