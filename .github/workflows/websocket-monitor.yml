@@ -2,8 +2,6 @@ name: WebSocket Relay Monitor
 
 on:
   # GitHub Actions supports scheduled runs at a minimum five-minute cadence.
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
