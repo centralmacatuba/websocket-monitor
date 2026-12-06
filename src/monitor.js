@@ -51,7 +51,7 @@ export function classifyProbeError(error) {
 }
 
 function safeLog(log, level, message) {
-  log[level]?.(message)
+  if (['info', 'warn', 'error'].includes(level)) log[level]?.(message)
 }
 
 async function runService(service, url, options) {
