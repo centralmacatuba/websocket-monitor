@@ -2,6 +2,11 @@ name: Sync pnpm lockfile
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/websocket-relay-monitor
+    paths:
+      - package.json
 
 permissions:
   contents: read
