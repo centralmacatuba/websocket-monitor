@@ -1,15 +1,26 @@
 import { applyServiceFreshness } from './freshness.js'
 
-const $ = (selector) => document.querySelector(selector) 
-const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+const $ = (selector) => document.querySelector(selector)
+
 const statusLabels = { operational: 'Operacional', degraded: 'Desempenho degradado', down: 'Indisponível', maintenance: 'Em manutenção', unknown: 'Sem dados recentes' }
 const safeStatus = (value) => Object.hasOwn(statusLabels, value) ? value : 'unknown'
-const safeBadgePath = (value) => typeof value === 'string' && /^\.\/badges\/[a-z0-9-]+\.svg$/i.test(value) ? value : null
 function safeIncidentUrl(value) {
   try {
     const url = new URL(value)
     return url.protocol === 'https:' && url.hostname === 'github.com' && /^\/[^/]+\/[^/]+\/issues\/\d+$/.test(url.pathname) ? url.href : null
   } catch { return null }
+}
+function createElement(tag, className, text) {
+  const element = document.createElement(tag)
+  if (className) element.className = className
+  if (text !== undefined && text !== null) element.textContent = String(text)
+  return element
+}
+
+function createSvgElement(tag, attributes = {}) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value))
+  return element
 }
 const number = (value) => value == null ? '—' : new Intl.NumberFormat('pt-BR').format(value)
 const percent = (value) => value == null ? 'Coletando dados' : `${value.toFixed(3).replace('.', ',')}%`
@@ -36,18 +47,38 @@ function renderOverall(status, services) {
       ? ['Falha isolada em confirmação', 'Uma verificação falhou. Aguardando a próxima amostra antes de confirmar uma interrupção.']
       : ['Status parcialmente desconhecido', 'Ainda não há amostras recentes suficientes para todos os serviços.'],
   }[overall]
-  $('#overall').innerHTML = `<span class="status-dot ${overall}"></span><div><strong>${copy[0]}</strong><p>${copy[1]}</p></div>`
+  const dot = createElement('span', 'status-dot')
+  dot.classList.add(overall)
+  const content = createElement('div')
+  content.append(createElement('strong', '', copy[0]), createElement('p', '', copy[1]))
+  $('#overall').replaceChildren(dot, content)
 }
 
 function renderServices(services) {
   $('#service-count').textContent = `${services.length} serviços`
-  $('#services').innerHTML = services.map((service) => {
+  const cards = services.map((service) => {
     const metrics = service.uptime ?? {}
-    const values = ['24h', '7d', '30d'].map((key) => `<div class="metric"><strong>${percent(metrics[key]?.uptime)}</strong><span>Uptime ${key} · ${metrics[key]?.checks ?? 0} checks</span></div>`).join('')
-    const latency = service.latencyMs == null ? '—' : `${number(service.latencyMs)} ms`
+    const card = createElement('article', 'service-card')
+    const top = createElement('div', 'service-top')
+    top.append(createElement('span', 'service-name', service.name))
     const status = safeStatus(service.status)
-    return `<article class="service-card"><div class="service-top"><span class="service-name"> ${escapeHtml(service.name)}</span><span class="status-pill ${status}">${service.statusReason === 'pending-confirmation' ? 'Falha pendente de confirmação' : statusLabels[status]}</span></div><div class="service-metrics">${values}</div><div class="service-foot"><span>Latência atual: ${latency}</span><span>${service.uptime?.['24h']?.checks ?? 0} verificações / 24h</span></div><div class="service-foot"><span>Última verificação</span><span>${dateTime(service.lastCheckedAt)}</span></div></article>`
-  }).join('')
+    top.append(createElement('span', `status-pill ${status}`, service.statusReason === 'pending-confirmation' ? 'Falha pendente de confirmação' : statusLabels[status]))
+    const metricGrid = createElement('div', 'service-metrics')
+    for (const key of ['24h', '7d', '30d']) {
+      const metric = createElement('div', 'metric')
+      metric.append(createElement('strong', '', percent(metrics[key]?.uptime)))
+      metric.append(createElement('span', '', `Uptime ${key} · ${metrics[key]?.checks ?? 0} checks`))
+      metricGrid.append(metric)
+    }
+    const latency = service.latencyMs == null ? '—' : `${number(service.latencyMs)} ms`
+    const foot1 = createElement('div', 'service-foot')
+    foot1.append(createElement('span', '', `Latência atual: ${latency}`), createElement('span', '', `${service.uptime?.['24h']?.checks ?? 0} verificações / 24h`))
+    const foot2 = createElement('div', 'service-foot')
+    foot2.append(createElement('span', '', 'Última verificação'), createElement('span', '', dateTime(service.lastCheckedAt)))
+    card.append(top, metricGrid, foot1, foot2)
+    return card
+  })
+  $('#services').replaceChildren(...cards)
 }
 
 function lineChart(service, samples) {
@@ -58,18 +89,44 @@ function lineChart(service, samples) {
   const y = (latency) => top + (1 - latency / max) * (height - top - bottom)
   const points = values.map((sample) => [x(sample[0]), y(sample[2])])
   const path = points.map((point, index) => `${index ? 'L' : 'M'}${point[0].toFixed(1)},${point[1].toFixed(1)}`).join(' ')
-  const last = values.at(-1)
-  return `<article class="chart-card"><h3>${escapeHtml(service.name)}</h3><p>${values.length} medições · média ${service.latency24h?.averageMs == null ? '—' : number(service.latency24h.averageMs) + ' ms'} · P95 ${service.latency24h?.p95Ms == null ? '—' : number(service.latency24h.p95Ms) + ' ms'}</p><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Histórico de latência de ${escapeHtml(service.name)} nas últimas 24 horas"><line class="gridline" x1="${left}" y1="${top}" x2="${width-right}" y2="${top}"/><line class="gridline" x1="${left}" y1="${(height+top-bottom)/2}" x2="${width-right}" y2="${(height+top-bottom)/2}"/><line class="gridline" x1="${left}" y1="${height-bottom}" x2="${width-right}" y2="${height-bottom}"/><text class="axis-label" x="0" y="${top+3}">${number(Math.round(max))}</text><text class="axis-label" x="0" y="${height-bottom+3}">0 ms</text><path class="line" d="${path}"/><text class="axis-label" x="${left}" y="${height-4}">-24h</text><text class="axis-label" x="${width-right}" y="${height-4}" text-anchor="end">agora</text></svg></article>`
+  const card = createElement('article', 'chart-card')
+  card.append(createElement('h3', '', service.name))
+  card.append(createElement('p', '', `${values.length} medições · média ${service.latency24h?.averageMs == null ? '—' : number(service.latency24h.averageMs) + ' ms'} · P95 ${service.latency24h?.p95Ms == null ? '—' : number(service.latency24h.p95Ms) + ' ms'}`))
+  const svg = createSvgElement('svg', { class: 'chart', viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `Histórico de latência de ${service.name} nas últimas 24 horas` })
+  const middle = (height + top - bottom) / 2
+  svg.append(
+    createSvgElement('line', { class: 'gridline', x1: left, y1: top, x2: width - right, y2: top }),
+    createSvgElement('line', { class: 'gridline', x1: left, y1: middle, x2: width - right, y2: middle }),
+    createSvgElement('line', { class: 'gridline', x1: left, y1: height - bottom, x2: width - right, y2: height - bottom }),
+  )
+  const maxLabel = createSvgElement('text', { class: 'axis-label', x: 0, y: top + 3 })
+  maxLabel.textContent = number(Math.round(max))
+  const zeroLabel = createSvgElement('text', { class: 'axis-label', x: 0, y: height - bottom + 3 })
+  zeroLabel.textContent = '0 ms'
+  svg.append(maxLabel, zeroLabel, createSvgElement('path', { class: 'line', d: path }))
+  const startLabel = createSvgElement('text', { class: 'axis-label', x: left, y: height - 4 })
+  startLabel.textContent = '-24h'
+  const nowLabel = createSvgElement('text', { class: 'axis-label', x: width - right, y: height - 4, 'text-anchor': 'end' })
+  nowLabel.textContent = 'agora'
+  svg.append(startLabel, nowLabel)
+  card.append(svg)
+  return card
 }
 
 function renderLatency(services, history) {
-  $('#latency-charts').innerHTML = services.map((service) => lineChart(service, history.services?.[service.id] ?? [])).join('')
+  $('#latency-charts').replaceChildren(...services.map((service) => lineChart(service, history.services?.[service.id] ?? [])))
 }
 
 function renderUptime(services, history) {
-  $('#uptime-history').innerHTML = services.map((service) => {
+  const cards = services.map((service) => {
     const samples = history.services?.[service.id] ?? []
-    const days = Array.from({ length: 30 }, (_, index) => {
+    const card = createElement('article', 'history-card')
+    const head = createElement('div', 'history-head')
+    head.append(createElement('strong', '', service.name), createElement('span', 'uptime-value', percent(service.uptime?.['30d']?.uptime)))
+    const bars = createElement('div', 'uptime-bars')
+    bars.setAttribute('role', 'img')
+    bars.setAttribute('aria-label', `Disponibilidade diária de ${service.name} nos últimos 30 dias`)
+    for (let index = 0; index < 30; index += 1) {
       const todayUtc = new Date()
       const start = Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), todayUtc.getUTCDate()) - (29 - index) * 86400_000
       const end = start + 86400_000
@@ -79,37 +136,97 @@ function renderUptime(services, history) {
       const down = day.filter((sample) => sample[1] === 0).length
       const total = up + down
       const cls = !total ? 'empty' : down === 0 ? 'good' : up === 0 ? 'bad' : 'partial'
-      return `<span class="uptime-bar ${cls}" title="${new Date(start).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}: ${total ? ((up/total)*100).toFixed(2)+'% ('+total+' verificações)' : 'sem dados'}"></span>`
-    }).join('')
-    return `<article class="history-card"><div class="history-head"><strong>${escapeHtml(service.name)}</strong><span class="uptime-value">${percent(service.uptime?.['30d']?.uptime)}</span></div><div class="uptime-bars" role="img" aria-label="Disponibilidade diária de ${escapeHtml(service.name)} nos últimos 30 dias">${days}</div><div class="history-legend"><span><i class="legend-dot" style="background:#238636"></i>100% das verificações OK</span><span><i class="legend-dot" style="background:#d29922"></i>Falhas registradas</span><span><i class="legend-dot" style="background:#343c46"></i>Sem amostras</span></div></article>`
-  }).join('')
+      const bar = createElement('span', `uptime-bar ${cls}`)
+      bar.setAttribute('title', `${new Date(start).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}: ${total ? ((up / total) * 100).toFixed(2) + '% (' + total + ' verificações)' : 'sem dados'}`)
+      bars.append(bar)
+    }
+    const legend = createElement('div', 'history-legend')
+    const legendItems = [
+      ['#238636', '100% das verificações OK'],
+      ['#d29922', 'Falhas registradas'],
+      ['#343c46', 'Sem amostras'],
+    ]
+    for (const [color, label] of legendItems) {
+      const item = createElement('span')
+      const dot = createElement('i', 'legend-dot')
+      dot.style.background = color
+      item.append(dot, document.createTextNode(label))
+      legend.append(item)
+    }
+    card.append(head, bars, legend)
+    return card
+  })
+  $('#uptime-history').replaceChildren(...cards)
 }
 
 function renderMaintenances(items) {
   const now = Date.now()
-  const visible = items.filter((item) => item.status !== 'completed' && Date.parse(item.endsAt) >= now).sort((a,b) => Date.parse(a.startsAt)-Date.parse(b.startsAt))
-  $('#maintenances').innerHTML = visible.length ? visible.map((item) => `<article class="notice-card"><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description ?? '')}</p><p> ${escapeHtml(item.service === 'all' ? 'Todos os serviços' : item.service)} · ${dateTime(item.startsAt)} – ${dateTime(item.endsAt)}</p></div><span class="status-pill maintenance">${Date.parse(item.startsAt) <= now ? 'Em andamento' : 'Programada'}</span></article>`).join('') : '<p class="empty">Nenhuma manutenção programada publicada.</p>'
+  const visible = items.filter((item) => item.status !== 'completed' && Date.parse(item.endsAt) >= now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+  if (!visible.length) {
+    $('#maintenances').replaceChildren(createElement('p', 'empty', 'Nenhuma manutenção programada publicada.'))
+    return
+  }
+  const cards = visible.map((item) => {
+    const card = createElement('article', 'notice-card')
+    const content = createElement('div')
+    content.append(
+      createElement('strong', '', item.title),
+      createElement('p', '', item.description ?? ''),
+      createElement('p', '', `${item.service === 'all' ? 'Todos os serviços' : item.service} · ${dateTime(item.startsAt)} – ${dateTime(item.endsAt)}`),
+    )
+    const state = createElement('span', 'status-pill maintenance', Date.parse(item.startsAt) <= now ? 'Em andamento' : 'Programada')
+    card.append(content, state)
+    return card
+  })
+  $('#maintenances').replaceChildren(...cards)
 }
 
 function renderIncidents(incidents) {
   $('#incident-count').textContent = `${incidents.length} registros`
-  $('#incidents').innerHTML = incidents.length ? incidents.slice(0, 30).map((item) => `<article class="incident-card"><div><strong><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a></strong><p>${escapeHtml(item.serviceName ?? 'Serviço')} · Início: ${dateTime(item.startedAt)} · ${item.duration ?? 'Duração em andamento'}${item.failureCode ? ' · Diagnóstico: ' + escapeHtml(item.failureCode) : ''}</p></div><span class="incident-state ${item.state === 'closed' ? 'resolved' : ''}">${item.state === 'closed' ? 'RESOLVIDO' : 'EM ANDAMENTO'}</span></article>`).join('') : '<p class="empty">Nenhum incidente registrado no histórico.</p>'
+  if (!incidents.length) {
+    $('#incidents').replaceChildren(createElement('p', 'empty', 'Nenhum incidente registrado no histórico.'))
+    return
+  }
+  const cards = incidents.slice(0, 30).map((item) => {
+    const card = createElement('article', 'incident-card')
+    const content = createElement('div')
+    const title = createElement('strong')
+    const url = safeIncidentUrl(item.url)
+    if (url) {
+      const link = createElement('a', '', item.title)
+      link.setAttribute('href', url)
+      link.setAttribute('target', '_blank')
+      link.setAttribute('rel', 'noopener noreferrer')
+      title.append(link)
+    } else {
+      title.textContent = String(item.title ?? '')
+    }
+    const details = createElement('p', '', `${item.serviceName ?? 'Serviço'} · Início: ${dateTime(item.startedAt)} · ${item.duration ?? 'Duração em andamento'}${item.failureCode ? ' · Diagnóstico: ' + item.failureCode : ''}`)
+    content.append(title, details)
+    const resolved = item.state === 'closed'
+    const state = createElement('span', `incident-state ${resolved ? 'resolved' : ''}`, resolved ? 'RESOLVIDO' : 'EM ANDAMENTO')
+    card.append(content, state)
+    return card
+  })
+  $('#incidents').replaceChildren(...cards)
 }
 
 function renderBadges(badges) {
-  $('#badges').innerHTML = badges.map((badge) => {
-    const path = safeBadgePath(badge.path)
-    if (!path) return ''
-    const url = new URL(path, document.baseURI)
-    if (url.origin !== location.origin) return ''
-    const label = escapeHtml(badge.label)
-    const markdown = escapeHtml(`![${badge.label}](${url.href})`)
-    return `<div class="badge-item"><img src="${escapeHtml(path)}" alt="${label}"><code>${markdown}</code></div>`
-  }).join('')
+  const items = []
+  for (const badge of badges) {
+    if (typeof badge.path !== 'string' || !/^\.\/badges\/[a-z0-9-]+\.svg$/i.test(badge.path)) continue
+    const url = new URL(badge.path, document.baseURI)
+    if (url.origin !== location.origin) continue
+    const item = createElement('div', 'badge-item')
+    const image = createElement('img')
+    image.setAttribute('src', url.href)
+    image.setAttribute('alt', String(badge.label ?? ''))
+    const code = createElement('code', '', `![${badge.label ?? ''}](${url.href})`)
+    item.append(image, code)
+    items.push(item)
+  }
+  $('#badges').replaceChildren(...items)
 }
-
-let lastSnapshot = null
-let latestRequestId = 0
 
 function renderSnapshot(snapshot) {
   const freshStatus = applyFreshness(snapshot.status)
@@ -141,9 +258,12 @@ async function load() {
     if (lastSnapshot) {
       // Re-evaluate sample age even when the latest network refresh fails.
       renderSnapshot(lastSnapshot)
-      $('#overall').insertAdjacentHTML('beforeend', '<span class="muted"> · Falha ao atualizar</span>')
+      $('#overall').append(createElement('span', 'muted', ' · Falha ao atualizar'))
     } else {
-      $('#overall').innerHTML = '<span class="status-dot unknown"></span><div><strong>Status não verificado</strong><p>Não foi possível obter dados atuais. Verifique sua conexão e tente novamente.</p></div>'
+      const dot = createElement('span', 'status-dot unknown')
+      const content = createElement('div')
+      content.append(createElement('strong', '', 'Status não verificado'), createElement('p', '', 'Não foi possível obter dados atuais. Verifique sua conexão e tente novamente.'))
+      $('#overall').replaceChildren(dot, content)
     }
   } finally {
     if (requestId === latestRequestId) $('#refresh').disabled = false
