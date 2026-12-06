@@ -91,3 +91,10 @@ test('navigation falls back to the offline page when the network is unavailable'
   })
   assert.equal(await (await responsePromise).text(), 'offline')
 })
+
+test('status page does not use HTML string injection sinks for dynamic data', async () => {
+  const app = await readFile(new URL('../status-page/assets/js/app.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(app, /\\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\\.write)\\b/)
+  assert.match(app, /textContent/)
+  assert.match(app, /setAttribute/)
+})
