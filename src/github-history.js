@@ -56,7 +56,7 @@ function incidentAssignees(env, service) {
   } catch { return [] }
 }
 
-async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, token, fetchImpl, apiUrl, now, repository) {
+async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, maintenances, token, fetchImpl, apiUrl, now, repository) {
   if (!metricsIssue) return 0
   const since = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString()
   const comments = await githubRequestAllPages(
@@ -73,7 +73,9 @@ async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, cl
     .filter((issue) => !issue.pull_request && issue.user?.login === trustedAuthor &&
       issue.title?.startsWith(`[WebSocket Monitor][DOWN][${service}]`) && Number.isFinite(Date.parse(issue.closed_at)))
     .reduce((latest, issue) => Math.max(latest, Date.parse(issue.closed_at)), 0)
-  const unique = new Map(samples.filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] > latestRecovery && sample[0] <= now).map((sample) => [sample[0], sample]))
+  const relevantMaintenances = (maintenances ?? []).filter((item) => item.service === service || item.service === 'all')
+  const unique = new Map(samples.filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] > latestRecovery && sample[0] <= now &&
+    !relevantMaintenances.some((item) => Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) && sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt))).map((sample) => [sample[0], sample]))
   const recent = [...unique.values()].sort((a, b) => b[0] - a[0])
   let count = 0
   for (const sample of recent) {
@@ -115,7 +117,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
     const title = incidentTitle(result)
     const active = issues.find((issue) => issue.title === title && issue.user?.login === trustedAuthor)
     if (result.ok === false && !active) {
-      const failures = confirmationFailures === 1 ? 1 : await countConsecutiveFailures(result.service, metricsIssue, trustedAuthor, allIssues, token, fetchImpl, apiUrl, now, repository)
+      const failures = confirmationFailures === 1 ? 1 : await countConsecutiveFailures(result.service, metricsIssue, trustedAuthor, allIssues, options.maintenances, token, fetchImpl, apiUrl, now, repository)
       if (failures < confirmationFailures) continue
       const created = await githubRequest(`${repository}/issues`, token, {
         method: 'POST',
