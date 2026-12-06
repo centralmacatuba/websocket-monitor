@@ -14,9 +14,6 @@
     "test:protocol": "node --test tests/protocol-probes.test.js",
     "test:peerjs-integration": "node --test tests/peerjs-integration.test.js"
   },
-  "devDependencies": {
-    "peer": "1.0.2"
-  },
   "dependencies": {
     "@mercuryworkshop/wisp-js": "0.5.3",
     "@trystero-p2p/ws-relay": "0.26.0",
