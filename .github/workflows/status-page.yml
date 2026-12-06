@@ -68,7 +68,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
       pages: write
       id-token: write
     environment:
