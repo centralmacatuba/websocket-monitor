@@ -21,5 +21,8 @@
     "werift": "0.28.0",
     "ws": "8.22.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "peer": "1.0.2"
+  }
 }
