@@ -282,3 +282,29 @@ test('metrics history lookup paginates issues and comments before creating a ser
   assert.equal(calls.length, 5)
   assert.ok(calls[3].url.includes('page=2'))
 })
+
+test('resets consecutive failures after a recovered incident even if recovery history was not persisted', async () => {
+  const recoveredAt = Date.UTC(2026, 10, 27, 12)
+  const now = recoveredAt + 5 * 60 * 1000
+  const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
+  const body = [marker, '', '```json', JSON.stringify({
+    version: 1, service: 'eaglercraft-wisp', date: '2026-11-27',
+    samples: [[recoveredAt - 600000, 0, null, 8, 'connection_timeout'], [recoveredAt - 300000, 0, null, 8, 'connection_timeout'], [now, 0, null, 8, 'connection_timeout']],
+  }), '```'].join('\n')
+  const metricsIssue = { number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const recoveredIncident = {
+    number: 9,
+    title: '[WebSocket Monitor][DOWN][eaglercraft-wisp] Wisp',
+    state: 'closed',
+    closed_at: new Date(recoveredAt).toISOString(),
+    user: { login: 'github-actions[bot]' },
+  }
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [recoveredIncident, metricsIssue] },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 101, body }] },
+  ])
+  const result = await syncIncidents([{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }], defaultEnv, { fetchImpl, now })
+  assert.deepEqual(result.events, [])
+  assert.equal(calls.length, 3)
+})
