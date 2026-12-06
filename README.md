@@ -76,7 +76,7 @@ A página estática fica em `status-page/` e é publicada pelo workflow `.github
 
 O arquivo `status-page/CNAME` já declara `websocket.centralmacatuba.qzz.io`. Depois da integração, configure no DNS o CNAME `websocket` apontando para `centralmacatuba.github.io` e confirme o domínio em **Settings → Pages**; habilite **Enforce HTTPS** quando o certificado estiver disponível.
 
-A publicação é acionada por um workflow reutilizável chamado ao final do monitoramento, inclusive quando uma probe falha, quando os arquivos da página mudam na branch `principal`, ou manualmente. O workflow reutilizável consulta o código confiável da branch `principal` e não consome artefatos produzidos por execuções de pull requests. O builder lê as issues/comentários públicos do próprio repositório, gera JSON estático e badges SVG e publica tudo pelo fluxo oficial de artefatos do GitHub Pages.
+A publicação é acionada por um workflow reutilizável chamado ao final do monitoramento, inclusive quando uma probe falha, quando os arquivos da página mudam na branch `principal`, ou manualmente. O workflow reutilizável consulta o código confiável da branch `principal` e não consome artefatos produzidos por execuções de pull requests. O builder lê as issues/comentários públicos do próprio repositório, gera JSON estático e distintivos SVG e publica tudo pelo fluxo oficial de artefatos do GitHub Pages.
 
 ### Métricas de uptime e latência
 
@@ -125,17 +125,17 @@ Edite `status-page/maintenance.json` na branch `principal`:
 
 Use `service: "all"` para todos os relays ou um ID específico: `mcraft-p2p`, `eaglercraft-relay`, `mcraft-p2p-peerjs` ou `eaglercraft-wisp`. Os horários são ISO 8601 em UTC. A manutenção é exibida enquanto não tiver terminado; durante a janela, falhas previstas não abrem novos incidentes. Os probes continuam executando e registrando amostras para diagnóstico.
 
-### Badges
+### Distintivos
 
 O workflow gera SVGs atualizados para o status geral e para cada serviço:
 
-- `/badges/overall.svg`
-- `/badges/mcraft-p2p.svg`
-- `/badges/eaglercraft-relay.svg`
-- `/badges/mcraft-p2p-peerjs.svg`
-- `/badges/eaglercraft-wisp.svg`
+- `/distintivos/overall.svg`
+- `/distintivos/mcraft-p2p.svg`
+- `/distintivos/eaglercraft-relay.svg`
+- `/distintivos/mcraft-p2p-peerjs.svg`
+- `/distintivos/eaglercraft-wisp.svg`
 
-A página mostra os badges e o snippet Markdown correspondente para inclusão em READMEs e documentações.
+A página mostra os distintivos e o snippet Markdown correspondente para inclusão em READMEs e documentações.
 
 ### Ativação do GitHub Pages
 
