@@ -28,9 +28,13 @@ export function calculateUptime(samples, now = Date.now(), windowMs = WINDOWS['2
 }
 
 export function classifyService(samples, config, now = Date.now(), maintenances = []) {
-  const latest = [...samples].sort((a, b) => b[0] - a[0])[0]
-  const activeMaintenance = maintenances.find((item) => (item.service === config.id || item.service === 'all') && item.status !== 'completed'
+  const relevantMaintenances = maintenances.filter((item) => item.service === config.id || item.service === 'all')
+  const activeMaintenance = relevantMaintenances.find((item) => item.status !== 'completed'
     && Date.parse(item.startsAt) <= now && Date.parse(item.endsAt) >= now)
+  const eligibleSamples = samples.filter((sample) => !relevantMaintenances.some((item) =>
+    Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) &&
+    sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt)))
+  const latest = [...eligibleSamples].sort((a, b) => b[0] - a[0])[0]
   if (activeMaintenance) return { status: 'maintenance', maintenance: activeMaintenance, latestSample: latest ?? null }
   if (!latest) return { status: 'unknown', reason: 'no-data', latestSample: null }
   const staleAfter = Math.max(15, (config.expectedIntervalMinutes ?? 5) * 3) * 60_000
@@ -40,7 +44,7 @@ export function classifyService(samples, config, now = Date.now(), maintenances 
     const threshold = Number.isSafeInteger(configuredThreshold) && configuredThreshold > 0
       ? Math.min(10, configuredThreshold)
       : 1
-    const recent = [...samples].filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] <= now)
+    const recent = [...eligibleSamples].filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] <= now)
       .sort((a, b) => b[0] - a[0])
     let consecutiveFailures = 0
     for (const sample of recent) {
