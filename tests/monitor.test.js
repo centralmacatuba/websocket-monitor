@@ -189,3 +189,22 @@ test('persists a stable failure category for a failed protocol probe', async () 
   assert.equal(code, 1)
   assert.equal(published.find((item) => item.service === 'eaglercraft-wisp').failureCode, 'negotiation_timeout')
 })
+
+test('returns a failing workflow exit code when GitHub history synchronization fails', async () => {
+  const { log, entries } = createLog()
+  const code = await runMonitor({
+    ...urls,
+    MCRAFT_P2P_MONITOR_ENABLED: 'false',
+    EAGLERCRAFT_RELAY_MONITOR_ENABLED: 'false',
+    MCRAFT_P2P_PEERJS_MONITOR_ENABLED: 'false',
+    GITHUB_TOKEN: 'test-token',
+    GITHUB_REPOSITORY: 'owner/repo',
+  }, {
+    log,
+    force: true,
+    probes: { 'eaglercraft-wisp': async () => ({ elapsedMs: 10 }) },
+    publishHistory: async () => { throw new Error('private API response must not leak') },
+  })
+  assert.equal(code, 1)
+  assert.equal(entries.error.some((message) => message.includes('Não foi possível atualizar o histórico')), true)
+})
