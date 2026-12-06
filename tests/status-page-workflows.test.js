@@ -48,7 +48,7 @@ test('service worker never caches dynamic status, badge, or maintenance data', a
 })
 
 test('service worker revalidates same-origin static assets and caches successful responses', async () => {
-  const worker = await loadWorker(async () => new Response('fresh-shell', { status: 200 }))
+  const worker = await loadWorker(async () => ({ ok: true, type: 'basic', clone: () => ({}), text: async () => 'fresh-shell' }))
   let responsePromise
   worker.listeners.get('fetch')({
     request: { method: 'GET', url: 'https://status.example.test/assets/css/styles.css', mode: 'cors' },
