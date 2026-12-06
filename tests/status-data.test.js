@@ -103,3 +103,20 @@ test('expires maintenance status at endsAt and preserves active maintenance', ()
   assert.equal(applyServiceFreshness(expired, now).status, 'unknown')
   assert.equal(applyServiceFreshness(expired, now).statusReason, 'stale-data')
 })
+
+test('maintenance-period failures do not count toward post-maintenance DOWN confirmation', () => {
+  const confirmedConfig = { ...config, incidentConfirmationFailures: 2 }
+  const maintenance = [{
+    service: config.id,
+    startsAt: new Date(now - 3000).toISOString(),
+    endsAt: new Date(now - 1500).toISOString(),
+    status: 'completed',
+  }]
+  const result = classifyService([
+    [now - 2500, 0, null, 8, 'connection_timeout'],
+    [now - 2000, 0, null, 8, 'connection_timeout'],
+    [now - 1000, 0, null, 8, 'connection_timeout'],
+  ], confirmedConfig, now, maintenance)
+  assert.equal(result.status, 'unknown')
+  assert.equal(result.reason, 'pending-confirmation')
+})
