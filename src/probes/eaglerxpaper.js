@@ -16,7 +16,7 @@ export function checkEaglerXPaper(url, { timeoutMs = 10_000, WebSocketClass = We
       maxPayload: 64 * 1024,
     })
     let settled = false
-    const timer = setTimeout(() => finish(new Error('EaglerXPaper MOTD query timed out')), timeoutMs)
+    let timer = setTimeout(() => finish(new Error('EaglerXPaper WebSocket handshake timed out')), timeoutMs)
     const finish = (error, result) => {
       if (settled) return
       settled = true
@@ -31,6 +31,8 @@ export function checkEaglerXPaper(url, { timeoutMs = 10_000, WebSocketClass = We
     }
 
     socket.once('open', () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => finish(new Error('EaglerXPaper protocol timed out while waiting for MOTD')), timeoutMs)
       try { socket.send('accept:motd.noicon') } catch { finish(new Error('Unable to send EaglerXPaper MOTD request')) }
     })
     socket.once('message', (data, isBinary) => {
