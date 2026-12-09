@@ -353,13 +353,21 @@ test('EaglerSPRelay rejects an early server disconnect and cleans up', async () 
   }
 })
 
-test('EaglerSPRelay times out when the server never answers the protocol ping', async () => {
+test('EaglerSPRelay sends the protocol ping before timing out without a pong', async () => {
   const server = createServer()
   const websocketServer = new WebSocketServer({ server })
+  let connected = false
+  let receivedPing = false
+  websocketServer.on('connection', (socket) => {
+    connected = true
+    socket.once('message', () => { receivedPing = true })
+  })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
   try {
-    await assert.rejects(checkEaglerRelay(`ws://127.0.0.1:${address.port}/`, { timeoutMs: 20 }), /protocol timed out/)
+    await assert.rejects(checkEaglerRelay(`ws://127.0.0.1:${address.port}/`, { timeoutMs: 150 }), /protocol timed out/)
+    assert.equal(connected, true)
+    assert.equal(receivedPing, true)
   } finally {
     await new Promise((resolve) => websocketServer.close(resolve))
     await new Promise((resolve) => server.close(resolve))
