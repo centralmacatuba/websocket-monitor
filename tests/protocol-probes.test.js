@@ -294,7 +294,7 @@ function makeTrysteroHarness({ peerJoins = true, validAck = true, joinFails = fa
   const action = {
     set onMessage(callback) { actionMessage = callback },
     get onMessage() { return actionMessage },
-    send: async (message) => actionMessage?.({ kind: 'ack', nonce: validAck ? message.nonce : 'wrong-nonce' }),
+    send: async (message) => { if (message?.kind === 'probe') actionMessage?.({ kind: 'ack', nonce: validAck ? message.nonce : 'wrong-nonce' }) },
   }
   const room = {
     makeAction: () => action,
