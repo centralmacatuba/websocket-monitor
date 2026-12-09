@@ -61,7 +61,6 @@ jobs:
           MCRAFT_P2P_PEERJS_MONITOR_INTERVAL_MINUTES: ${{ vars.MCRAFT_P2P_PEERJS_MONITOR_INTERVAL_MINUTES }}
           EAGLERCRAFT_WISP_MONITOR_INTERVAL_MINUTES: ${{ vars.EAGLERCRAFT_WISP_MONITOR_INTERVAL_MINUTES }}
         run: |
-          test -n "$WS_MONITOR_HISTORY_AUTHOR" || { echo "::error::Set the WS_MONITOR_HISTORY_AUTHOR Actions variable to the CM_GITHUB_TOKEN owner's GitHub login."; exit 1; }
           node scripts/build-status-data.js
 
       - name: Upload GitHub Pages artifact
