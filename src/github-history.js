@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { METRICS_ISSUE_TITLE, findMetricsIssue } from './metrics.js'
-import { dispatchNotifications } from './notifications.js'
+import { dispatchNotifications, enabledNotificationDestinations } from './notifications.js'
 
 const API_VERSION = '2022-11-28'
 const SERIES_MARKER = (service, date) => `<!-- websocket-monitor-series:v1:${service}:${date} -->`
+const NOTIFICATION_MARKER = (event) => `<!-- websocket-monitor-notification:v1:${Buffer.from(`${event.type}:${event.service}:${event.timestamp}`).toString('base64url')} -->`
 
 function headers(token) {
   return { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': API_VERSION, 'Content-Type': 'application/json' }
@@ -36,16 +37,19 @@ function incidentTitle(result) {
 }
 
 function incidentBody(result, now) {
+  const detectedAt = Number.isFinite(result.detectedAt) ? result.detectedAt : now
+  const confirmedAt = Number.isFinite(result.confirmedAt) ? result.confirmedAt : now
   return [
     '## Relay unavailable', '',
     `- **Service:** ${result.name}`,
-    `- **Detected at (UTC):** ${new Date(now).toISOString()}`,
+    `- **Detected at (UTC):** ${new Date(detectedAt).toISOString()}`,
+    `- **Confirmed at (UTC):** ${new Date(confirmedAt).toISOString()}`,
     `- **Failed attempts:** ${result.attempts ?? 'unknown'}`,
     `- **Diagnostic:** ${result.failureCode ?? 'not classified'}`,
     '- **Check:** protocol-level health probe', '',
     'This incident is automatically closed when a subsequent scheduled check succeeds.',
     'No endpoint URL, credential, peer ID, or probe payload is included in this report.',
-  ].join('\n')
+  ].join('\\n')
 }
 
 function incidentAssignees(env, service) {
@@ -67,8 +71,8 @@ async function assignableIncidentAssignees(env, service, repository, token, fetc
   return checked.filter(Boolean)
 }
 
-async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, maintenances, token, fetchImpl, apiUrl, now, repository) {
-  if (!metricsIssue) return 0
+async function readServiceSamples(service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository) {
+  if (!metricsIssue) return []
   const comments = await githubRequestAllPages(
     `${repository}/issues/${metricsIssue.number}/comments`,
     token, fetchImpl, apiUrl,
@@ -76,23 +80,129 @@ async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, cl
   const samples = []
   for (const comment of comments) {
     if (comment.user?.login !== trustedAuthor) continue
-    const recovery = comment.body?.match(new RegExp(`<!-- websocket-monitor-recovery:v1:${service}:(\\d+) -->`))
+    const recovery = comment.body?.match(new RegExp(`<!-- websocket-monitor-recovery:v1:${service}:(\\\\d+) -->`))
     if (recovery) samples.push([Number(recovery[1]), 1, null, null, 'recovery-boundary'])
     if (!comment.body?.includes(`websocket-monitor-series:v1:${service}:`)) continue
     const parsed = parseSeriesComment(comment.body)
     if (parsed?.service === service && Array.isArray(parsed.samples)) samples.push(...parsed.samples)
   }
-  const latestRecovery = 0
   const relevantMaintenances = (maintenances ?? []).filter((item) => item.service === service || item.service === 'all')
   const unique = new Map(samples.filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] <= now &&
     (sample[1] !== 0 || !relevantMaintenances.some((item) => Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) && sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt)))).map((sample) => [sample[0], sample]))
-  const recent = [...unique.values()].sort((a, b) => b[0] - a[0])
+  return [...unique.values()].sort((a, b) => b[0] - a[0])
+}
+
+async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, maintenances, token, fetchImpl, apiUrl, now, repository) {
+  const recent = await readServiceSamples(service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository)
   let count = 0
   for (const sample of recent) {
     if (sample[1] !== 0) break
     count += 1
   }
   return count
+}
+
+async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, closedIssues, maintenances, confirmationFailures, token, fetchImpl, apiUrl, now, repository) {
+  const recent = await readServiceSamples(result.service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository)
+  if (recent[0]?.[1] !== 1) return null
+  const failures = []
+  for (const sample of recent.slice(1)) {
+    if (sample[1] !== 0) break
+    failures.push(sample)
+  }
+  if (failures.length < confirmationFailures) return null
+  const firstFailureAt = failures[failures.length - 1][0]
+  const confirmedAt = failures[0][0]
+  const title = incidentTitle(result)
+  const alreadyRecorded = (closedIssues ?? []).some((issue) =>
+    !issue.pull_request && issue.title === title && issue.user?.login === trustedAuthor
+    && Number.isFinite(Date.parse(issue.created_at)) && Date.parse(issue.created_at) >= firstFailureAt,
+  )
+  if (alreadyRecorded) return null
+  return { firstFailureAt, confirmedAt, latestFailure: failures[0] }
+}
+
+function parseNotificationOutbox(body) {
+  const marker = body?.match(/^(<!-- websocket-monitor-notification:v1:[^ ]+ -->)\\s*\\n/)
+  if (!marker) return null
+  try {
+    const state = JSON.parse(body.slice(marker[0].length))
+    if (state?.version !== 1 || !state.event || !Array.isArray(state.pending) || !Array.isArray(state.delivered)) return null
+    return { marker: marker[1], state }
+  } catch { return null }
+}
+
+function renderNotificationOutbox(marker, state) {
+  return `${marker}\\n${JSON.stringify(state)}`
+}
+
+/** Persist transitions before delivery and retry only destinations that have not succeeded. */
+async function syncNotificationOutbox(events, metricsIssueNumber, env, options = {}) {
+  if (!metricsIssueNumber) return { results: [], errors: events.length ? ['notification-outbox-unavailable'] : [] }
+  const token = env.GITHUB_TOKEN
+  const repository = repoPath(env.GITHUB_REPOSITORY)
+  const fetchImpl = options.fetchImpl ?? fetch
+  const apiUrl = env.GITHUB_API_URL ?? 'https://api.github.com'
+  const trustedAuthor = env.WS_MONITOR_HISTORY_AUTHOR || 'github-actions[bot]'
+  const destinations = enabledNotificationDestinations(env)
+  const comments = await githubRequestAllPages(`${repository}/issues/${metricsIssueNumber}/comments`, token, fetchImpl, apiUrl)
+  const results = []
+  const errors = []
+
+  for (const event of events) {
+    if (!destinations.length) continue
+    const marker = NOTIFICATION_MARKER(event)
+    const existing = comments.find((comment) => comment.user?.login === trustedAuthor && comment.body?.startsWith(marker))
+    if (existing) {
+      const parsed = parseNotificationOutbox(existing.body)
+      if (parsed && event.incidentUrl && !parsed.state.event.incidentUrl) {
+        parsed.state.event = { ...parsed.state.event, incidentUrl: event.incidentUrl }
+        await githubRequest(`${repository}/issues/comments/${existing.id}`, token, {
+          method: 'PATCH',
+          body: JSON.stringify({ body: renderNotificationOutbox(marker, parsed.state) }),
+        }, fetchImpl, apiUrl)
+        existing.body = renderNotificationOutbox(marker, parsed.state)
+      }
+      continue
+    }
+    const state = { version: 1, event, pending: destinations, delivered: [] }
+    try {
+      const created = await githubRequest(`${repository}/issues/${metricsIssueNumber}/comments`, token, {
+        method: 'POST',
+        body: JSON.stringify({ body: renderNotificationOutbox(marker, state) }),
+      }, fetchImpl, apiUrl)
+      comments.push(created)
+    } catch {
+      errors.push(`notification-outbox-persist-failed:${event.service}`)
+    }
+  }
+
+  for (const comment of comments) {
+    if (comment.user?.login !== trustedAuthor) continue
+    const parsed = parseNotificationOutbox(comment.body)
+    if (!parsed || !parsed.state.pending.length) continue
+    const pendingNow = parsed.state.pending.filter((destination) => destinations.includes(destination))
+    if (!pendingNow.length) continue
+    try {
+      const delivery = await dispatchNotifications(parsed.state.event, env, { ...options, destinations: pendingNow })
+      const succeeded = delivery.results.filter((item) => item.ok).map((item) => item.destination)
+      parsed.state.pending = parsed.state.pending.filter((destination) => !succeeded.includes(destination))
+      parsed.state.delivered = [...new Set([...parsed.state.delivered, ...succeeded])]
+      if (delivery.results.length) {
+        const body = renderNotificationOutbox(parsed.marker, parsed.state)
+        await githubRequest(`${repository}/issues/comments/${comment.id}`, token, {
+          method: 'PATCH',
+          body: JSON.stringify({ body }),
+        }, fetchImpl, apiUrl)
+        comment.body = body
+      }
+      results.push({ event: parsed.state.event, attempted: delivery.attempted, results: delivery.results })
+      if (delivery.results.some((item) => !item.ok)) errors.push(`notification-delivery-pending:${parsed.state.event.service}`)
+    } catch {
+      errors.push(`notification-outbox-retry-failed:${parsed.state.event.service}`)
+    }
+  }
+  return { results, errors }
 }
 
 export async function syncIncidents(results, env = process.env, options = {}) {
@@ -109,7 +219,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
   const confirmationFailures = Number.isSafeInteger(configuredConfirmations) && configuredConfirmations >= 1
     ? Math.min(10, configuredConfirmations)
     : 2
-  const allIssues = confirmationFailures > 1 || options.historyWriteFailed
+  const allIssues = confirmationFailures > 1 || options.historyWriteFailed || results.some((result) => result.ok === true)
     ? await githubRequestAllPages(`${repository}/issues?state=all&sort=updated&direction=desc`, token, fetchImpl, apiUrl)
     : openIssues
   let metricsIssue = findMetricsIssue(allIssues, trustedAuthor)
@@ -148,10 +258,16 @@ export async function syncIncidents(results, env = process.env, options = {}) {
       }, fetchImpl, apiUrl)
     }
     const title = incidentTitle(result)
-    const active = issues.find((issue) => issue.title === title && issue.user?.login === trustedAuthor)
+    let active = issues.find((issue) => issue.title === title && issue.user?.login === trustedAuthor)
     if (result.ok === false && !active) {
       const failures = confirmationFailures === 1 ? 1 : await countConsecutiveFailures(result.service, metricsIssue, trustedAuthor, allIssues, options.maintenances, token, fetchImpl, apiUrl, now, repository)
       if (failures < confirmationFailures) continue
+      const openedEvent = {
+        type: 'incident.opened', service: result.service, serviceName: result.name,
+        timestamp: new Date(now).toISOString(), attempts: result.attempts,
+        failureCode: result.failureCode,
+      }
+      events.push(openedEvent)
       const created = await githubRequest(`${repository}/issues`, token, {
         method: 'POST',
         body: JSON.stringify({
@@ -160,12 +276,39 @@ export async function syncIncidents(results, env = process.env, options = {}) {
           assignees: await assignableIncidentAssignees(env, result.service, repository, token, fetchImpl, apiUrl),
         }),
       }, fetchImpl, apiUrl)
-      events.push({
-        type: 'incident.opened', service: result.service, serviceName: result.name,
-        timestamp: new Date(now).toISOString(), attempts: result.attempts,
-        failureCode: result.failureCode, incidentUrl: created.html_url,
-      })
-    } else if (result.ok === true && active) {
+      openedEvent.incidentUrl = created.html_url
+    } else if (result.ok === true && !active) {
+      const missed = await findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, allIssues, options.maintenances, confirmationFailures, token, fetchImpl, apiUrl, now, repository)
+      if (missed) {
+        const previousFailure = missed.latestFailure
+        const recoveredIncident = {
+          ...result,
+          attempts: Number.isFinite(previousFailure[3]) ? previousFailure[3] : result.attempts,
+          failureCode: previousFailure[4] ?? 'probe_failed',
+          detectedAt: missed.firstFailureAt,
+          confirmedAt: missed.confirmedAt,
+        }
+        const openedEvent = {
+          type: 'incident.opened', service: result.service, serviceName: result.name,
+          timestamp: new Date(missed.confirmedAt).toISOString(),
+          attempts: recoveredIncident.attempts,
+          failureCode: recoveredIncident.failureCode,
+        }
+        events.push(openedEvent)
+        active = await githubRequest(`${repository}/issues`, token, {
+          method: 'POST',
+          body: JSON.stringify({
+            title,
+            body: incidentBody(recoveredIncident, now),
+            assignees: await assignableIncidentAssignees(env, result.service, repository, token, fetchImpl, apiUrl),
+          }),
+        }, fetchImpl, apiUrl)
+        openedEvent.incidentUrl = active.html_url
+        issues.unshift(active)
+      }
+    }
+
+    if (result.ok === true && active) {
       const incidentMarker = `<!-- websocket-monitor-incident-recovery:v1:${active.number} -->`
       const incidentComments = await githubRequestAllPages(`${repository}/issues/${active.number}/comments`, token, fetchImpl, apiUrl)
       if (!incidentComments.some((comment) => comment.body?.includes(incidentMarker))) {
@@ -194,7 +337,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
       errors.push({ service: result.service, reason: 'github-api-failure' })
     }
   }
-  return { skipped: false, events, errors }
+  return { skipped: false, events, errors, metricsIssueNumber: metricsIssue?.number ?? null }
 }
 
 function parseSeriesComment(body) {
@@ -316,7 +459,10 @@ export async function publishGitHubHistory(results, env = process.env, options =
   try {
     outcomes.incidents = await syncIncidents(results, env, { ...options, maintenances, historyWriteFailed })
     outcomes.errors.push(...(outcomes.incidents.errors ?? []).map((item) => `incident-sync-failed:${item.service}`))
-    outcomes.notifications = await Promise.all((outcomes.incidents.events ?? []).map((event) => dispatchNotifications(event, env, options)))
+    const metricsIssueNumber = outcomes.history?.issueNumber ?? outcomes.incidents.metricsIssueNumber
+    const outbox = await syncNotificationOutbox(outcomes.incidents.events ?? [], metricsIssueNumber, env, options)
+    outcomes.notifications = outbox.results
+    outcomes.errors.push(...outbox.errors)
   } catch { outcomes.errors.push('incident-sync-failed') }
   if (outcomes.errors.length) throw new Error('GitHub incident/history synchronization was incomplete')
   return outcomes
