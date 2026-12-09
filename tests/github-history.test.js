@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { publishGitHubHistory, recordCheckHistory, syncIncidents } from '../src/github-history.js'
+import { publishGitHubHistory, recordCheckHistory, syncIncidents, syncNotificationOutbox } from '../src/github-history.js'
 import { METRICS_ISSUE_TITLE, findMetricsIssue } from '../src/metrics.js'
 
 function mockFetch(routes) {
@@ -456,4 +456,98 @@ test('continues persisting other services when one history comment write fails',
   assert.deepEqual(result.errors, ['mcraft-p2p'])
   assert.deepEqual(result.writes.map((write) => write.service), ['eaglercraft-wisp'])
   assert.equal(calls.filter((call) => call.options.method === 'POST').length, 2)
+})
+
+
+test('retries only failed notification destinations from the durable outbox', async () => {
+  const comments = []
+  let nextId = 1
+  let webhookAttempts = 0
+  const fetchImpl = async (url, options = {}) => {
+    const parsed = new URL(url)
+    if (parsed.hostname === 'discord.com') {
+      webhookAttempts += 1
+      const status = webhookAttempts === 1 ? 503 : 204
+      return { ok: status < 400, status, json: async () => ({}) }
+    }
+    if (parsed.pathname.endsWith('/issues/15/comments') && options.method === 'POST') {
+      const comment = { id: nextId++, body: JSON.parse(options.body).body, user: { login: 'github-actions[bot]' } }
+      comments.push(comment)
+      return { ok: true, status: 201, json: async () => comment }
+    }
+    if (parsed.pathname.includes('/issues/comments/') && options.method === 'PATCH') {
+      const id = Number(parsed.pathname.split('/').at(-1))
+      const comment = comments.find((item) => item.id === id)
+      comment.body = JSON.parse(options.body).body
+      return { ok: true, status: 200, json: async () => ({}) }
+    }
+    if (parsed.pathname.endsWith('/issues/15/comments') && options.method === undefined) {
+      return { ok: true, status: 200, json: async () => comments }
+    }
+    throw new Error(`Unexpected outbox request: ${options.method ?? 'GET'} ${url}`)
+  }
+  const configured = {
+    ...defaultEnv,
+    WS_NOTIFY_DISCORD_ENABLED: 'true',
+    WS_NOTIFY_DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/test',
+  }
+  const event = {
+    type: 'incident.opened',
+    service: 'eaglercraft-wisp',
+    serviceName: 'Wisp',
+    timestamp: '2026-11-27T12:00:00.000Z',
+  }
+
+  const first = await syncNotificationOutbox([event], 15, configured, { fetchImpl })
+  assert.equal(first.errors.includes('notification-delivery-pending:eaglercraft-wisp'), true)
+  assert.equal(webhookAttempts, 1)
+  let state = JSON.parse(comments[0].body.slice(comments[0].body.indexOf(' -->') + 4))
+  assert.deepEqual(state.pending, ['discord'])
+
+  const second = await syncNotificationOutbox([], 15, configured, { fetchImpl })
+  assert.deepEqual(second.errors, [])
+  assert.equal(webhookAttempts, 2)
+  state = JSON.parse(comments[0].body.slice(comments[0].body.indexOf(' -->') + 4))
+  assert.deepEqual(state.pending, [])
+  assert.deepEqual(state.delivered, ['discord'])
+
+  await syncNotificationOutbox([], 15, configured, { fetchImpl })
+  assert.equal(webhookAttempts, 2)
+})
+
+test('recreates and closes a confirmed incident missed before the next successful check', async () => {
+  const now = Date.UTC(2026, 10, 27, 12)
+  const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
+  const body = [marker, '', '```json', JSON.stringify({
+    version: 1,
+    service: 'eaglercraft-wisp',
+    date: '2026-11-27',
+    samples: [
+      [now - 600000, 0, null, 8, 'connection_timeout'],
+      [now - 300000, 0, null, 8, 'connection_timeout'],
+      [now, 1, 120, 1, null],
+    ],
+  }), '```'].join('\n')
+  const metricsIssue = { number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 101, body }] },
+    { match: (url, options) => url.endsWith('/issues') && options.method === 'POST', status: 201, body: { number: 99, html_url: 'https://github.com/owner/repo/issues/99' } },
+    { match: (url) => url.includes('/issues/99/comments?'), status: 200, body: [] },
+    { match: (url) => url.endsWith('/issues/99/comments'), status: 201, body: {} },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 101, body }] },
+    { match: (url) => url.endsWith('/issues/15/comments'), status: 201, body: {} },
+    { match: (url) => url.endsWith('/issues/99'), status: 200, body: {} },
+  ])
+  const result = await syncIncidents(
+    [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: true, elapsedMs: 120 }],
+    defaultEnv,
+    { fetchImpl, now },
+  )
+  assert.deepEqual(result.events.map((event) => event.type), ['incident.opened', 'incident.recovered'])
+  assert.equal(result.events[0].timestamp, new Date(now - 300000).toISOString())
+  const createdIssue = calls.find((call) => call.url.endsWith('/issues') && call.options.method === 'POST')
+  assert.match(createdIssue.options.body, new RegExp(new Date(now - 600000).toISOString()))
+  assert.equal(calls.at(-1).options.method, 'PATCH')
 })
