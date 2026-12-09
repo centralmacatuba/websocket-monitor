@@ -154,7 +154,7 @@ test('EaglerXPaper validates its read-only MOTD query response', async () => {
   wss.on('connection', (socket) => {
     socket.once('message', (message) => {
       assert.equal(message.toString(), 'accept:motd.noicon')
-      socket.send(JSON.stringify({ motd: 'EaglerXPaper test', online: 2, max: 20, players: [] }))
+      socket.send(JSON.stringify({ motd: ['EaglerXPaper test'], online: 2, max: 20, players: [] }))
     })
   })
   const address = await startServer(server)
