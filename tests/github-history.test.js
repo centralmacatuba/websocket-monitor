@@ -408,6 +408,7 @@ test('does not count maintenance-period failures toward the first post-maintenan
 })
 
 test('does not create a second incident issue for a repeated failure', async () => {
+  const now = Date.UTC(2026, 10, 27, 12)
   let openCalls = 0
   const active = {
     number: 7,
@@ -423,8 +424,8 @@ test('does not create a second incident issue for a repeated failure', async () 
     { match: (url, options) => url.endsWith('/issues') && options.method === 'POST', status: 201, body: { number: 7 } },
   ])
   const failure = [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }]
-  await syncIncidents(failure, env, { fetchImpl })
-  const repeated = await syncIncidents(failure, env, { fetchImpl })
+  await syncIncidents(failure, env, { fetchImpl, now })
+  const repeated = await syncIncidents(failure, env, { fetchImpl, now })
   assert.equal(repeated.events.length, 1)
   assert.equal(repeated.events[0].type, 'incident.opened')
   assert.equal(repeated.events[0].timestamp, '2026-11-27T12:00:00.000Z')
