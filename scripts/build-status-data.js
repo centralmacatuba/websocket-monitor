@@ -153,7 +153,7 @@ const incidents = issues
   .filter((issue) => !issue.pull_request && issue.user?.login === trustedAuthor && issue.title?.startsWith('[WebSocket Monitor][DOWN]'))
   .map((issue) => {
     const serviceId = issue.title.match(/\[DOWN\]\[([^\]]+)\]/)?.[1] ?? null
-    const detectedAt = issue.body?.match(/- \\*\\*Detected at \\(UTC\\):\\*\\* ([^\\r\\n]+)/)?.[1]
+    const detectedAt = issue.body?.match(/- \*\*Detected at \(UTC\):\*\* ([^\r\n]+)/)?.[1]
     const startedAt = detectedAt && Number.isFinite(Date.parse(detectedAt)) ? new Date(detectedAt).toISOString() : issue.created_at
     const closedAt = issue.closed_at
     const durationMs = closedAt ? Math.max(0, Date.parse(closedAt) - Date.parse(startedAt)) : Math.max(0, now - Date.parse(startedAt))
