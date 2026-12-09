@@ -260,7 +260,9 @@ export async function recordCheckHistory(results, env = process.env, options = {
   )
   const trustedComments = comments.filter((comment) => comment.user?.login === trustedAuthor)
   const writes = []
+  const errors = []
   for (const result of included) {
+    try {
     const marker = SERIES_MARKER(result.service, date)
     const existing = trustedComments.find((comment) => comment.body?.includes(marker))
     const current = existing ? parseSeriesComment(existing.body) : null
@@ -278,8 +280,11 @@ export async function recordCheckHistory(results, env = process.env, options = {
       trustedComments.unshift(created)
       writes.push({ service: result.service, action: 'created' })
     }
+    } catch {
+      errors.push(result.service)
+    }
   }
-  return { skipped: false, issueNumber: metricsIssue.number, writes }
+  return { skipped: false, issueNumber: metricsIssue.number, writes, errors }
 }
 
 export async function recordDailySnapshot(results, env = process.env, options = {}) {
@@ -297,7 +302,13 @@ export async function publishGitHubHistory(results, env = process.env, options =
   }
   const outcomes = { incidents: null, history: null, notifications: [], errors: [] }
   let historyWriteFailed = false
-  try { outcomes.history = await recordCheckHistory(results, env, options) }
+  try {
+    outcomes.history = await recordCheckHistory(results, env, options)
+    if (outcomes.history.errors?.length) {
+      historyWriteFailed = true
+      outcomes.errors.push(...outcomes.history.errors.map((service) => `history-write-failed:${service}`))
+    }
+  }
   catch {
     historyWriteFailed = true
     outcomes.errors.push('history-write-failed')
