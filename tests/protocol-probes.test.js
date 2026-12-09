@@ -47,7 +47,7 @@ test('parses PeerJS server endpoints into client options', () => {
   assert.deepEqual(parsePeerServerUrl('https://peer.example.test'), {
     host: 'peer.example.test',
     port: 443,
-    path: '/peerjs',
+    path: '/',
     protocol: 'https',
     secure: true,
     key: 'peerjs',
