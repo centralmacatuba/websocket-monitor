@@ -181,7 +181,7 @@ export function createWebSocketDuplex(socket) {
 
 
 /** Direct TCP Paper probe using the same read-only Java SLP exchange as tunneled probes. */
-export async function checkMinecraftPaper(target, { timeoutMs = 10_000, connectImpl = net.createConnection } = {}) {
+export async function checkMinecraftPaper(target, { timeoutMs = 10_000, expectedVersion, connectImpl = net.createConnection } = {}) {
   if (!target || typeof target.host !== 'string' || !target.host.trim()
     || !Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {
     throw new Error('Invalid Paper server target')
@@ -193,12 +193,16 @@ export async function checkMinecraftPaper(target, { timeoutMs = 10_000, connectI
       socket.once('connect', () => { clearTimeout(timer); resolve() })
       socket.once('error', (error) => { clearTimeout(timer); reject(error) })
     })
-    return await probeMinecraftStatusStream(socket, {
+    const result = await probeMinecraftStatusStream(socket, {
       host: target.host,
       port: target.port,
       protocolVersion: target.protocolVersion ?? 767,
       timeoutMs,
     })
+    if (expectedVersion && !result.version?.includes(expectedVersion)) {
+      throw new Error('Minecraft server version does not match the configured expectation')
+    }
+    return result
   } finally {
     if (!socket.destroyed) socket.destroy()
   }
