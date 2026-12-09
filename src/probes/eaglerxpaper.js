@@ -39,7 +39,9 @@ export function checkEaglerXPaper(url, { timeoutMs = 10_000, WebSocketClass = We
       if (isBinary) return finish(new Error('EaglerXPaper MOTD response must be a text frame'))
       let response
       try { response = JSON.parse(data.toString()) } catch { return finish(new Error('EaglerXPaper MOTD response was not valid JSON')) }
-      if (!response || typeof response !== 'object' || typeof response.motd !== 'string'
+      if (!response || typeof response !== 'object' || !Array.isArray(response.motd)
+        || !response.motd.every((line) => typeof line === 'string')
+        || !Array.isArray(response.players)
         || !Number.isFinite(response.online) || !Number.isFinite(response.max)) {
         return finish(new Error('EaglerXPaper MOTD response is missing required fields'))
       }
