@@ -263,7 +263,15 @@ export async function syncIncidents(results, env = process.env, options = {}) {
     }
     const title = incidentTitle(result)
     let active = issues.find((issue) => issue.title === title && issue.user?.login === trustedAuthor)
-    if (result.ok === false && !active) {
+    if (result.ok === false && active) {
+      const confirmedAtText = active.body?.match(/- \\*\\*Confirmed at \\(UTC\\):\\*\\* ([^\\r\\n]+)/)?.[1]
+      const confirmedAt = Date.parse(confirmedAtText ?? active.created_at) || now
+      events.push({
+        type: 'incident.opened', service: result.service, serviceName: result.name,
+        timestamp: new Date(confirmedAt).toISOString(), attempts: result.attempts,
+        failureCode: result.failureCode, incidentUrl: active.html_url,
+      })
+    } else if (result.ok === false && !active) {
       const failures = confirmationFailures === 1 ? 1 : await countConsecutiveFailures(result.service, metricsIssue, trustedAuthor, allIssues, options.maintenances, token, fetchImpl, apiUrl, now, repository)
       if (failures < confirmationFailures) continue
       const openedEvent = {
