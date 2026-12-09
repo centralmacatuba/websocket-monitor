@@ -92,14 +92,14 @@ async function readServiceSamples(service, metricsIssue, trustedAuthor, maintena
   return [...unique.values()].sort((a, b) => b[0] - a[0])
 }
 
-async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, maintenances, token, fetchImpl, apiUrl, now, repository) {
+async function readConsecutiveFailureRun(service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository) {
   const recent = await readServiceSamples(service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository)
-  let count = 0
+  const failures = []
   for (const sample of recent) {
     if (sample[1] !== 0) break
-    count += 1
+    failures.push(sample)
   }
-  return count
+  return failures
 }
 
 async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, closedIssues, maintenances, confirmationFailures, token, fetchImpl, apiUrl, now, repository) {
@@ -115,7 +115,7 @@ async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, 
   }
   if (failures.length < confirmationFailures) return null
   const firstFailureAt = failures[failures.length - 1][0]
-  const confirmedAt = failures[0][0]
+  const confirmedAt = failures[confirmationFailures - 1][0]
   const title = incidentTitle(result)
   const alreadyRecorded = (closedIssues ?? []).some((issue) =>
     !issue.pull_request && issue.title === title && issue.user?.login === trustedAuthor
@@ -272,19 +272,32 @@ export async function syncIncidents(results, env = process.env, options = {}) {
         failureCode: result.failureCode, incidentUrl: active.html_url,
       })
     } else if (result.ok === false && !active) {
-      const failures = confirmationFailures === 1 ? 1 : await countConsecutiveFailures(result.service, metricsIssue, trustedAuthor, allIssues, options.maintenances, token, fetchImpl, apiUrl, now, repository)
-      if (failures < confirmationFailures) continue
+      const failures = await readConsecutiveFailureRun(result.service, metricsIssue, trustedAuthor, options.maintenances, token, fetchImpl, apiUrl, now, repository)
+      const failureRun = failures.length ? failures : confirmationFailures === 1
+        ? [[now, 0, null, result.attempts, result.failureCode]]
+        : []
+      if (failureRun.length < confirmationFailures) continue
+      const firstFailureAt = failureRun[failureRun.length - 1][0]
+      const confirmedAt = failureRun[confirmationFailures - 1][0]
+      const latestFailure = failureRun[0]
+      const incidentResult = {
+        ...result,
+        attempts: Number.isFinite(latestFailure[3]) ? latestFailure[3] : result.attempts,
+        failureCode: latestFailure[4] ?? result.failureCode,
+        detectedAt: firstFailureAt,
+        confirmedAt,
+      }
       const openedEvent = {
         type: 'incident.opened', service: result.service, serviceName: result.name,
-        timestamp: new Date(now).toISOString(), attempts: result.attempts,
-        failureCode: result.failureCode,
+        timestamp: new Date(confirmedAt).toISOString(), attempts: incidentResult.attempts,
+        failureCode: incidentResult.failureCode,
       }
       events.push(openedEvent)
       const created = await githubRequest(`${repository}/issues`, token, {
         method: 'POST',
         body: JSON.stringify({
           title,
-          body: incidentBody(result, now),
+          body: incidentBody(incidentResult, now),
           assignees: await assignableIncidentAssignees(env, result.service, repository, token, fetchImpl, apiUrl),
         }),
       }, fetchImpl, apiUrl)
