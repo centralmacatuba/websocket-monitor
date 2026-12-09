@@ -44,19 +44,47 @@ async function main() {
       if (process.connected) process.send(error ? { type: 'error' } : { type: 'done', elapsedMs: Date.now() - startedAt }, () => process.exit(error ? 2 : 0))
       else process.exit(error ? 2 : 0)
     }
-    action.onMessage = (message) => {
-      if (message?.kind === 'ack' && message.nonce === nonce) void finish()
+    action.onMessage = async (message) => {
+      if (message?.kind !== 'ack' || message.nonce !== nonce) return
+      try {
+        // The responder remains alive until this receipt confirms that the ACK arrived.
+        await action.send({ kind: 'receipt', nonce })
+        await finish()
+      } catch (error) {
+        await finish(error)
+      }
     }
     room.onPeerJoin = async () => {
       try { await action.send({ kind: 'probe', nonce }) } catch (error) { await finish(error) }
     }
   } else {
-    action.onMessage = async (message) => {
-      if (message?.kind !== 'probe' || typeof message.nonce !== 'string') return
-      await action.send({ kind: 'ack', nonce: message.nonce })
+    let pendingNonce = null
+    let ackSent = false
+    let receiptReceived = false
+    let finished = false
+    const finish = async (error) => {
+      if (finished) return
+      finished = true
       await cleanup()
-      if (process.connected) process.send({ type: 'done' }, () => process.exit(0))
-      else process.exit(0)
+      if (process.connected) process.send(error ? { type: 'error' } : { type: 'done' }, () => process.exit(error ? 2 : 0))
+      else process.exit(error ? 2 : 0)
+    }
+    action.onMessage = async (message) => {
+      if (message?.kind === 'probe' && typeof message.nonce === 'string' && pendingNonce === null) {
+        pendingNonce = message.nonce
+        try {
+          await action.send({ kind: 'ack', nonce: pendingNonce })
+          ackSent = true
+          if (receiptReceived) await finish()
+        } catch (error) {
+          await finish(error)
+        }
+        return
+      }
+      if (message?.kind === 'receipt' && message.nonce === pendingNonce) {
+        receiptReceived = true
+        if (ackSent) await finish()
+      }
     }
   }
   process.on('message', async (message) => {
