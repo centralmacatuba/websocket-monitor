@@ -39,7 +39,8 @@ export function isIntervalDue(intervalMinutes, now = Date.now()) {
 export function classifyProbeError(error) {
   const code = String(error?.code ?? '').toLowerCase()
   const message = String(error?.message ?? '').toLowerCase()
-  if (/negotiation timed out|protocol timed out|protocol timeout/.test(message) || (code.includes('timeout') && !/e?timedout/.test(code))) return 'negotiation_timeout'
+  if (/negotiation timed out|protocol negotiation timeout/.test(message) || (code.includes('timeout') && !/e?timedout/.test(code))) return 'negotiation_timeout'
+  if (/protocol timed out|protocol timeout/.test(message)) return 'protocol_timeout'
   if (/econnrefused|connection refused/.test(`${code} ${message}`)) return 'connection_refused'
   if (/enotfound|eai_again|dns|name resolution/.test(`${code} ${message}`)) return 'dns_resolution_failed'
   if (/timed out|timeout|etimedout|ehostunreach/.test(`${code} ${message}`)) return 'connection_timeout'
