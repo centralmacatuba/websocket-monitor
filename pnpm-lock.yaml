@@ -21,8 +21,8 @@ importers:
         specifier: 0.28.0
         version: 0.28.0
       ws:
-        specifier: 8.22.0
-        version: 8.22.0(bufferutil@4.2.0)
+        specifier: 8.23.1
+        version: 8.23.1(bufferutil@4.2.0)
 
 packages:
 
@@ -105,9 +105,6 @@ packages:
   sdp@3.2.0:
     resolution: {integrity: sha512-d7wDPgDV3DDiqulJjKiV2865wKsJ34YI+NDREbm+FySq6WuKOikwyNQcm+doLAZ1O6ltdO0SeKle2xMpN3Brgw==}
 
-  sdp@3.2.3:
-    resolution: {integrity: sha512-UYuY3JFaVa7Zc+rxxi8iblwD7mdloGxCzMEQIJPcCLiHKjjqMqLsruMkI+emgnYARkfHk4o7seEETABc4bwokg==}
-
   thunky@1.1.0:
     resolution: {integrity: sha512-eHY7nBftgThBqOyHGVN+l8gF0BucP09fMo0oO/Lb0w1OF80dJv+lDVpXG60WMQvkcxAkNybKsrEIE3ZtKGmPrA==}
 
@@ -118,16 +115,12 @@ packages:
     resolution: {integrity: sha512-1AQO+d4ElfVSXyzNVTOewgGT/tAomwwztX/6e3totvyyzXPvXIIuUUjAmyZGbKBKbZOXauuJooZm3g6IuFuiNQ==}
     engines: {node: '>=6.0.0', npm: '>=3.10.0'}
 
-  webrtc-adapter@9.0.6:
-    resolution: {integrity: sha512-CHbl2ZQbxx164IgWRgzJno4hWtM4tFbRam1QfI3Yxhs3w/DvqluVxVWeXs3oL5/fbGkSNLKo0Ty5MgUWceNhog==}
-    engines: {node: '>=6.0.0', npm: '>=3.10.0'}
-
   werift@0.28.0:
     resolution: {integrity: sha512-Ro4r5OOtcLgx4VbrXGRS80sNZHptLIyJ2o/EGOj6dyRksTbiTLbtP/u2psDIpsXUOYl3vW+aK3YBPsKPl9SxJw==}
     engines: {node: '>=22'}
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -147,7 +140,7 @@ snapshots:
       bufferutil: 4.2.0
       commander: 15.1.0
       ipaddr.js: 2.5.0
-      ws: 8.22.0(bufferutil@4.2.0)
+      ws: 8.23.1(bufferutil@4.2.0)
     transitivePeerDependencies:
       - utf-8-validate
 
@@ -159,7 +152,7 @@ snapshots:
     dependencies:
       '@trystero-p2p/core': 0.26.0
       '@types/ws': 8.18.2
-      ws: 8.22.0(bufferutil@4.2.0)
+      ws: 8.23.1(bufferutil@4.2.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -224,8 +217,6 @@ snapshots:
 
   sdp@3.2.0: {}
 
-  sdp@3.2.3: {}
-
   thunky@1.1.0: {}
 
   undici-types@8.9.0: {}
@@ -234,16 +225,12 @@ snapshots:
     dependencies:
       sdp: 3.2.0
 
-  webrtc-adapter@9.0.6:
-    dependencies:
-      sdp: 3.2.3
-
   werift@0.28.0:
     dependencies:
       buffer: 6.0.3
       mediabunny: 1.66.4
       multicast-dns: 7.2.5
 
-  ws@8.22.0(bufferutil@4.2.0):
+  ws@8.23.1(bufferutil@4.2.0):
     optionalDependencies:
       bufferutil: 4.2.0
