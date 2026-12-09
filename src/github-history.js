@@ -75,7 +75,7 @@ async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, cl
     .reduce((latest, issue) => Math.max(latest, Date.parse(issue.closed_at)), 0)
   const relevantMaintenances = (maintenances ?? []).filter((item) => item.service === service || item.service === 'all')
   const unique = new Map(samples.filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] > latestRecovery && sample[0] <= now &&
-    !relevantMaintenances.some((item) => Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) && sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt))).map((sample) => [sample[0], sample]))
+    (sample[1] !== 0 || !relevantMaintenances.some((item) => Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) && sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt)))).map((sample) => [sample[0], sample]))
   const recent = [...unique.values()].sort((a, b) => b[0] - a[0])
   let count = 0
   for (const sample of recent) {
