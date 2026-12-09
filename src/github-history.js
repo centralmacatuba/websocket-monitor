@@ -126,7 +126,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
             'Compact per-service daily JSON time series used by the public status page.',
             'Each sample is a real protocol probe. Availability is calculated from successful and failed executed checks; missing checks are not fabricated as uptime or downtime.',
             'Incident start/recovery timestamps are stored in the individual incident issues.',
-          ].join('\\n') }),
+          ].join('\n') }),
         }, fetchImpl, apiUrl)
       } else if (metricsIssue.state === 'closed') {
         await githubRequest(`${repository}/issues/${metricsIssue.number}`, token, {
@@ -137,7 +137,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
       const recoveryMarker = `<!-- websocket-monitor-recovery:v1:${result.service}:${now} -->`
       await githubRequest(`${repository}/issues/${metricsIssue.number}/comments`, token, {
         method: 'POST',
-        body: JSON.stringify({ body: `${recoveryMarker}\\nSuccessful protocol check; durable recovery boundary because the daily history write failed.` }),
+        body: JSON.stringify({ body: `${recoveryMarker}\nSuccessful protocol check; durable recovery boundary because the daily history write failed.` }),
       }, fetchImpl, apiUrl)
     }
     const title = incidentTitle(result)
