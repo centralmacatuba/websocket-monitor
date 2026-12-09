@@ -35,6 +35,8 @@ Configure os toggles e intervalos em **Settings → Secrets and variables → Ac
 | PeerJS | `MCRAFT_P2P_PEERJS_MONITOR_ENABLED` | `MCRAFT_P2P_PEERJS_MONITOR_INTERVAL_MINUTES` | `MCRAFT_P2P_PEERJS_WS_URL` |
 | Wisp | `EAGLERCRAFT_WISP_MONITOR_ENABLED` | `EAGLERCRAFT_WISP_MONITOR_INTERVAL_MINUTES` | `EAGLERCRAFT_WISP_WS_URL` |
 
+Para PeerJS, o caminho da URL em `MCRAFT_P2P_PEERJS_WS_URL` é usado como `path` do cliente. Uma URL sem caminho (ou com apenas `/`) usa a raiz do PeerServer, que é o padrão do PeerJS; informe um caminho explícito quando o servidor estiver publicado sob um prefixo.
+
 São 14 configurações: 2 globais e 3 para cada um dos 4 serviços. Se um toggle individual não for definido, o serviço é habilitado automaticamente quando seu secret de URL existe; sem URL, ele fica desabilitado por padrão. Se o toggle for explicitamente `true` sem URL, a execução reporta erro de configuração. Se o intervalo individual estiver vazio ou inválido, será herdado o intervalo global.
 
 Os intervalos são em minutos inteiros positivos. O workflow agenda um tick a cada cinco minutos (menor intervalo suportado pelo agendador do GitHub). Para tolerar atrasos do agendador, o monitor aceita a execução durante os primeiros cinco minutos após cada limite de intervalo; não depende do início exato no minuto do cron. Intervalos menores que cinco minutos são arredondados para cinco; os demais são arredondados para o próximo múltiplo de cinco. A agenda do GitHub Actions é best-effort e não garante precisão temporal. A execução manual força todos os serviços habilitados, ignorando os intervalos.
@@ -96,7 +98,7 @@ Cada serviço pode estar em um destes estados:
 
 - **Operacional:** último probe recente concluído com sucesso e latência dentro do limite.
 - **Desempenho degradado:** probe de protocolo concluiu com sucesso, mas a latência ultrapassou o limite configurado.
-- **Indisponível:** último probe executado falhou.
+- **Indisponível:** o último probe falhou e a sequência atingiu o número configurado de falhas consecutivas para confirmação de indisponibilidade.
 - **Em manutenção:** existe uma janela de manutenção ativa para o serviço ou para todos.
 - **Sem dados recentes:** não há amostra ou a última amostra está obsoleta.
 
