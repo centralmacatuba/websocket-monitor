@@ -58,26 +58,22 @@ function incidentAssignees(env, service) {
 
 async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, maintenances, token, fetchImpl, apiUrl, now, repository) {
   if (!metricsIssue) return 0
-  const since = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString()
   const comments = await githubRequestAllPages(
-    `${repository}/issues/${metricsIssue.number}/comments?since=${encodeURIComponent(since)}`,
+    `${repository}/issues/${metricsIssue.number}/comments`,
     token, fetchImpl, apiUrl,
   )
   const samples = []
   for (const comment of comments) {
     if (comment.user?.login !== trustedAuthor) continue
     const recovery = comment.body?.match(new RegExp(`<!-- websocket-monitor-recovery:v1:${service}:(\\d+) -->`))
-    if (recovery) samples.push([Number(recovery[1]), 1, null, null, null])
+    if (recovery) samples.push([Number(recovery[1]), 1, null, null, 'recovery-boundary'])
     if (!comment.body?.includes(`websocket-monitor-series:v1:${service}:`)) continue
     const parsed = parseSeriesComment(comment.body)
     if (parsed?.service === service && Array.isArray(parsed.samples)) samples.push(...parsed.samples)
   }
-  const latestRecovery = (closedIssues ?? [])
-    .filter((issue) => !issue.pull_request && issue.user?.login === trustedAuthor &&
-      issue.title?.startsWith(`[WebSocket Monitor][DOWN][${service}]`) && Number.isFinite(Date.parse(issue.closed_at)))
-    .reduce((latest, issue) => Math.max(latest, Date.parse(issue.closed_at)), 0)
+  const latestRecovery = 0
   const relevantMaintenances = (maintenances ?? []).filter((item) => item.service === service || item.service === 'all')
-  const unique = new Map(samples.filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] > latestRecovery && sample[0] <= now &&
+  const unique = new Map(samples.filter((sample) => Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] <= now &&
     (sample[1] !== 0 || !relevantMaintenances.some((item) => Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) && sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt)))).map((sample) => [sample[0], sample]))
   const recent = [...unique.values()].sort((a, b) => b[0] - a[0])
   let count = 0
