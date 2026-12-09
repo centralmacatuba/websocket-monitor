@@ -98,9 +98,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
   const confirmationFailures = Number.isSafeInteger(configuredConfirmations) && configuredConfirmations >= 1
     ? Math.min(10, configuredConfirmations)
     : 2
-  const allIssues = confirmationFailures > 1 || options.historyWriteFailed
-    ? await githubRequestAllPages(`${repository}/issues?state=all&sort=updated&direction=desc`, token, fetchImpl, apiUrl)
-    : []
+  const allIssues = await githubRequestAllPages(`${repository}/issues?state=all&sort=updated&direction=desc`, token, fetchImpl, apiUrl)
   let metricsIssue = findMetricsIssue(allIssues, trustedAuthor)
   const events = []
 
@@ -155,10 +153,24 @@ export async function syncIncidents(results, env = process.env, options = {}) {
         failureCode: result.failureCode, incidentUrl: created.html_url,
       })
     } else if (result.ok === true && active) {
-      await githubRequest(`${repository}/issues/${active.number}/comments`, token, {
-        method: 'POST',
-        body: JSON.stringify({ body: `## Service recovered\n\n- **Recovered at (UTC):** ${new Date(now).toISOString()}\n- **Successful check:** protocol-level health probe\n\nThe incident is being closed automatically.` }),
-      }, fetchImpl, apiUrl)
+      const incidentMarker = `<!-- websocket-monitor-incident-recovery:v1:${active.number} -->`
+      const incidentComments = await githubRequestAllPages(`${repository}/issues/${active.number}/comments`, token, fetchImpl, apiUrl)
+      if (!incidentComments.some((comment) => comment.body?.includes(incidentMarker))) {
+        await githubRequest(`${repository}/issues/${active.number}/comments`, token, {
+          method: 'POST',
+          body: JSON.stringify({ body: `${incidentMarker}\n\n## Service recovered\n\n- **Recovered at (UTC):** ${new Date(now).toISOString()}\n- **Successful check:** protocol-level health probe\n\nThe incident is being closed automatically.` }),
+        }, fetchImpl, apiUrl)
+      }
+      if (metricsIssue) {
+        const metricsMarker = `<!-- websocket-monitor-recovery:v1:${result.service}:${now} -->`
+        const metricsComments = await githubRequestAllPages(`${repository}/issues/${metricsIssue.number}/comments`, token, fetchImpl, apiUrl)
+        if (!metricsComments.some((comment) => comment.body?.includes(metricsMarker))) {
+          await githubRequest(`${repository}/issues/${metricsIssue.number}/comments`, token, {
+            method: 'POST',
+            body: JSON.stringify({ body: `${metricsMarker}\nSuccessful protocol check; durable recovery boundary.` }),
+          }, fetchImpl, apiUrl)
+        }
+      }
       await githubRequest(`${repository}/issues/${active.number}`, token, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: 'completed' }) }, fetchImpl, apiUrl)
       events.push({
         type: 'incident.recovered', service: result.service, serviceName: result.name,
