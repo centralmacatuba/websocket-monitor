@@ -160,6 +160,11 @@ export async function runMonitor(env = process.env, options = {}) {
     }
   }))
 
+  if (env.WS_MONITOR_REQUIRE_ENABLED_SERVICE === 'true' && results.every((result) => result.status === 'disabled')) {
+    safeLog(log, 'error', '[CONFIG] Nenhum serviço está habilitado; configure ao menos um relay ou pause o monitor globalmente.')
+    return 1
+  }
+
   const checked = results.filter((result) => result.status === undefined)
   const passed = checked.filter((result) => result.ok).length
   const failed = results.filter((result) => result.ok === false).length
