@@ -264,7 +264,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
     const title = incidentTitle(result)
     let active = issues.find((issue) => issue.title === title && issue.user?.login === trustedAuthor)
     if (result.ok === false && active) {
-      const confirmedAtText = active.body?.match(/- \\*\\*Confirmed at \\(UTC\\):\\*\\* ([^\\r\\n]+)/)?.[1]
+      const confirmedAtText = active.body?.match(/- \*\*Confirmed at \(UTC\):\*\* ([^\r\n]+)/)?.[1]
       const confirmedAt = Date.parse(confirmedAtText ?? active.created_at) || now
       events.push({
         type: 'incident.opened', service: result.service, serviceName: result.name,
