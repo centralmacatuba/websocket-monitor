@@ -107,6 +107,7 @@ async function runService(service, url, options) {
     timeoutMs = 15_000,
     log = console,
     probe = service.probe,
+    probeOptions = {},
   } = options
   const effectiveMaxAttempts = service.maxAttempts ?? maxAttempts
   const effectiveRetryDelayMs = service.retryDelayMs ?? retryDelayMs
@@ -171,7 +172,7 @@ export async function runMonitor(env = process.env, options = {}) {
   const force = options.force ?? (!eventName || eventName === 'workflow_dispatch')
   const now = options.now ?? Date.now()
   const results = await Promise.all(SERVICES.map(async (service) => {
-    const url = env[service.urlKey]
+    const url = service.resolveTarget ? service.resolveTarget(env) : env[service.urlKey]
     const enabled = parseBoolean(env[service.enabledKey], Boolean(url))
     if (!enabled) {
       safeLog(log, 'info', `[SKIP] ${service.name}: desativado.`)
@@ -189,12 +190,14 @@ export async function runMonitor(env = process.env, options = {}) {
     }
 
     try {
-      if (service.id === 'mcraft-p2p-peerjs') {
+      if (service.validateTarget) {
+        service.validateTarget(url)
+      } else if (service.id === 'mcraft-p2p-peerjs') {
         const parsed = new URL(url)
         if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.hash) {
           throw new Error('invalid endpoint')
         }
-      } else {
+      } else if (service.id !== 'mcraft-p2p-peerjs') {
         normalizeWebSocketUrl(url)
       }
 
