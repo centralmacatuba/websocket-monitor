@@ -109,7 +109,9 @@ export async function syncIncidents(results, env = process.env, options = {}) {
   const confirmationFailures = Number.isSafeInteger(configuredConfirmations) && configuredConfirmations >= 1
     ? Math.min(10, configuredConfirmations)
     : 2
-  const allIssues = await githubRequestAllPages(`${repository}/issues?state=all&sort=updated&direction=desc`, token, fetchImpl, apiUrl)
+  const allIssues = confirmationFailures > 1 || options.historyWriteFailed
+    ? await githubRequestAllPages(`${repository}/issues?state=all&sort=updated&direction=desc`, token, fetchImpl, apiUrl)
+    : openIssues
   let metricsIssue = findMetricsIssue(allIssues, trustedAuthor)
   const events = []
 
