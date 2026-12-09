@@ -31,7 +31,11 @@ export function classifyService(samples, config, now = Date.now(), maintenances 
   const relevantMaintenances = maintenances.filter((item) => item.service === config.id || item.service === 'all')
   const activeMaintenance = relevantMaintenances.find((item) => item.status !== 'completed'
     && Date.parse(item.startsAt) <= now && Date.parse(item.endsAt) >= now)
-  const eligibleSamples = samples.filter((sample) => sample[1] !== 0 || !relevantMaintenances.some((item) =>
+  const recoveryBoundary = Number(config.latestRecoveryAt)
+  const statusSamples = Number.isFinite(recoveryBoundary) && recoveryBoundary > 0 && recoveryBoundary <= now
+    ? [...samples, [recoveryBoundary, 1, null, null, null]]
+    : samples
+  const eligibleSamples = statusSamples.filter((sample) => sample[1] !== 0 || !relevantMaintenances.some((item) =>
     Number.isFinite(Date.parse(item.startsAt)) && Number.isFinite(Date.parse(item.endsAt)) &&
     sample[0] >= Date.parse(item.startsAt) && sample[0] <= Date.parse(item.endsAt)))
   const latest = [...eligibleSamples].sort((a, b) => b[0] - a[0])[0]
