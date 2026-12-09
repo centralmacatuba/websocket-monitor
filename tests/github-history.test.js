@@ -400,3 +400,22 @@ test('does not count maintenance-period failures toward the first post-maintenan
   assert.deepEqual(result.events, [])
   assert.equal(calls.length, 3)
 })
+
+test('does not create a second incident issue for a repeated failure', async () => {
+  let openCalls = 0
+  const active = {
+    number: 7,
+    title: '[WebSocket Monitor][DOWN][eaglercraft-wisp] Wisp',
+    user: { login: 'github-actions[bot]' },
+  }
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open') && openCalls++ === 0, status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [active] },
+    { match: (url, options) => url.endsWith('/issues') && options.method === 'POST', status: 201, body: { number: 7 } },
+  ])
+  const failure = [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }]
+  await syncIncidents(failure, env, { fetchImpl })
+  const repeated = await syncIncidents(failure, env, { fetchImpl })
+  assert.deepEqual(repeated.events, [])
+  assert.equal(calls.filter((call) => call.url.endsWith('/issues') && call.options.method === 'POST').length, 1)
+})
