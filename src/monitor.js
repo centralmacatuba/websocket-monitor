@@ -22,6 +22,7 @@ const SERVICES = [
     enabledKey: 'MINECRAFT_PAPER_MONITOR_ENABLED',
     intervalKey: 'MINECRAFT_PAPER_MONITOR_INTERVAL_MINUTES',
     resolveTarget: (env) => env.MINECRAFT_PAPER_HOST ? ({ host: env.MINECRAFT_PAPER_HOST, port: positiveInteger(env.MINECRAFT_PAPER_PORT, 25565), protocolVersion: positiveInteger(env.MINECRAFT_PAPER_PROTOCOL_VERSION, 767) }) : null,
+    resolveOptions: (env) => ({ expectedVersion: env.MINECRAFT_PAPER_EXPECTED_VERSION }),
     validateTarget: (target) => {
       if (typeof target.host !== 'string' || !target.host.trim() || /[\\r\\n\\0]/.test(target.host)) throw new Error('Invalid Paper host')
     },
