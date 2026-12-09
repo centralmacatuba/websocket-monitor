@@ -49,7 +49,7 @@ function incidentBody(result, now) {
     '- **Check:** protocol-level health probe', '',
     'This incident is automatically closed when a subsequent scheduled check succeeds.',
     'No endpoint URL, credential, peer ID, or probe payload is included in this report.',
-  ].join('\\n')
+  ].join('\n')
 }
 
 function incidentAssignees(env, service) {
@@ -80,7 +80,7 @@ async function readServiceSamples(service, metricsIssue, trustedAuthor, maintena
   const samples = []
   for (const comment of comments) {
     if (comment.user?.login !== trustedAuthor) continue
-    const recovery = comment.body?.match(new RegExp(`<!-- websocket-monitor-recovery:v1:${service}:(\\\\d+) -->`))
+    const recovery = comment.body?.match(new RegExp(`<!-- websocket-monitor-recovery:v1:${service}:(\\d+) -->`))
     if (recovery) samples.push([Number(recovery[1]), 1, null, null, 'recovery-boundary'])
     if (!comment.body?.includes(`websocket-monitor-series:v1:${service}:`)) continue
     const parsed = parseSeriesComment(comment.body)
@@ -123,7 +123,7 @@ async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, 
 }
 
 function parseNotificationOutbox(body) {
-  const marker = body?.match(/^(<!-- websocket-monitor-notification:v1:[^ ]+ -->)\\s*\\n/)
+  const marker = body?.match(/^(<!-- websocket-monitor-notification:v1:[^ ]+ -->)\s*\n/)
   if (!marker) return null
   try {
     const state = JSON.parse(body.slice(marker[0].length))
@@ -133,7 +133,7 @@ function parseNotificationOutbox(body) {
 }
 
 function renderNotificationOutbox(marker, state) {
-  return `${marker}\\n${JSON.stringify(state)}`
+  return `${marker}\n${JSON.stringify(state)}`
 }
 
 /** Persist transitions before delivery and retry only destinations that have not succeeded. */
