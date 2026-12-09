@@ -57,6 +57,23 @@ test('waits for consecutive failed checks before publishing DOWN status', () => 
   assert.equal(recovered.status, 'operational')
 })
 
+test('recovery boundary resets public DOWN confirmation without changing raw samples', () => {
+  const confirmedConfig = { ...config, incidentConfirmationFailures: 2, latestRecoveryAt: now - 1500 }
+  const oneFailureAfterRecovery = classifyService([
+    [now - 2000, 0, null, 8, 'connection_timeout'],
+    [now - 1000, 0, null, 8, 'connection_timeout'],
+  ], confirmedConfig, now)
+  assert.equal(oneFailureAfterRecovery.status, 'unknown')
+  assert.equal(oneFailureAfterRecovery.reason, 'pending-confirmation')
+
+  const twoFailuresAfterRecovery = classifyService([
+    [now - 2000, 0, null, 8, 'connection_timeout'],
+    [now - 1400, 0, null, 8, 'connection_timeout'],
+    [now - 1000, 0, null, 8, 'connection_timeout'],
+  ], confirmedConfig, now)
+  assert.equal(twoFailuresAfterRecovery.status, 'down')
+})
+
 test('classifies high latency as degraded while protocol checks still succeed', () => {
   assert.equal(classifyService([[now - 1000, 1, 2500, 1]], config, now).status, 'degraded')
 })
