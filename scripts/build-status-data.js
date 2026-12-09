@@ -88,9 +88,25 @@ const configuredConfirmations = Number.parseInt(process.env.WS_INCIDENT_CONFIRMA
 const incidentConfirmationFailures = Number.isSafeInteger(configuredConfirmations) && configuredConfirmations >= 1
   ? Math.min(10, configuredConfirmations)
   : 2
-const services = config.services.map((service) => buildServiceSummary(
+const enabledSettings = {
+  'mcraft-p2p': ['MCRAFT_P2P_MONITOR_ENABLED', 'MCRAFT_P2P_URL_CONFIGURED'],
+  'eaglercraft-relay': ['EAGLERCRAFT_RELAY_MONITOR_ENABLED', 'EAGLERCRAFT_RELAY_URL_CONFIGURED'],
+  'mcraft-p2p-peerjs': ['MCRAFT_P2P_PEERJS_MONITOR_ENABLED', 'MCRAFT_P2P_PEERJS_URL_CONFIGURED'],
+  'eaglercraft-wisp': ['EAGLERCRAFT_WISP_MONITOR_ENABLED', 'EAGLERCRAFT_WISP_URL_CONFIGURED'],
+}
+const parseToggle = (value, fallback) => {
+  if (typeof value !== 'string' || value.trim() === '') return fallback
+  if (['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase())) return true
+  if (['0', 'false', 'no', 'off'].includes(value.trim().toLowerCase())) return false
+  return fallback
+}
+const services = config.services.map((service) => {
+  const [toggleKey, urlConfiguredKey] = enabledSettings[service.id] ?? []
+  const enabled = parseToggle(process.env[toggleKey], parseToggle(process.env[urlConfiguredKey], true))
+  return buildServiceSummary(
   {
     ...service,
+    enabled,
     expectedIntervalMinutes: effectiveIntervalMinutes(process.env[service.intervalVariable], globalInterval),
     incidentConfirmationFailures,
     latestRecoveryAt: latestRecoveryByService[service.id],
@@ -98,9 +114,11 @@ const services = config.services.map((service) => buildServiceSummary(
   samplesByService[service.id],
   now,
   maintenances.filter((item) => item.service === service.id || item.service === 'all'),
-))
+  )
+})
 const priority = ['down', 'degraded', 'unknown', 'maintenance', 'operational']
-const overallStatus = priority.find((status) => services.some((service) => service.status === status)) ?? 'unknown'
+const activeServices = services.filter((service) => service.status !== 'disabled')
+const overallStatus = priority.find((status) => activeServices.some((service) => service.status === status)) ?? 'unknown'
 const badgeColor = { operational: '#238636', degraded: '#9a6700', down: '#cf222e', maintenance: '#0969da', unknown: '#6e7781' }
 const badgeText = { operational: 'operational', degraded: 'degraded', down: 'down', maintenance: 'maintenance', unknown: 'no data' }
 const badgeEntries = [
