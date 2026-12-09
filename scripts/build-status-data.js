@@ -41,8 +41,7 @@ const samplesByService = Object.fromEntries(config.services.map((service) => [se
 const latestRecoveryByService = Object.fromEntries(config.services.map((service) => [service.id, 0]))
 
 if (metricsIssue) {
-  const since = new Date(cutoff).toISOString()
-  const comments = await allPages(`${repoPath}/issues/${metricsIssue.number}/comments?since=${encodeURIComponent(since)}`)
+  const comments = await allPages(`${repoPath}/issues/${metricsIssue.number}/comments`)
   for (const comment of comments) {
     if (comment.user?.login !== trustedAuthor) continue
     const recovery = comment.body?.match(/<!-- websocket-monitor-recovery:v1:([a-z0-9_-]+):(\d+) -->/)
@@ -57,18 +56,10 @@ if (metricsIssue) {
       const parsed = JSON.parse(payload[1])
       if (parsed.version !== 1 || parsed.service !== marker[1] || !Array.isArray(parsed.samples)) continue
       for (const sample of parsed.samples) {
-        if (Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] >= cutoff && sample[0] <= now
+        if (Array.isArray(sample) && Number.isFinite(sample[0]) && sample[0] <= now
           && (sample[1] === 0 || sample[1] === 1)) samplesByService[marker[1]].push(sample)
       }
     } catch { /* Ignore malformed or manually edited history comments. */ }
-  }
-}
-
-for (const issue of issues) {
-  if (issue.pull_request || issue.user?.login !== trustedAuthor || issue.state !== 'closed' || !Number.isFinite(Date.parse(issue.closed_at))) continue
-  const match = issue.title?.match(/^\[WebSocket Monitor\]\[DOWN\]\[([^\]]+)\]/)
-  if (match && latestRecoveryByService[match[1]] !== undefined) {
-    latestRecoveryByService[match[1]] = Math.max(latestRecoveryByService[match[1]], Date.parse(issue.closed_at))
   }
 }
 
