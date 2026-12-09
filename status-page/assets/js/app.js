@@ -205,8 +205,9 @@ function renderIncidents(incidents) {
     }
     const details = createElement('p', '', `${item.serviceName ?? 'Serviço'} · Início: ${dateTime(item.startedAt)} · ${item.duration ?? 'Duração em andamento'}${item.failureCode ? ' · Diagnóstico: ' + item.failureCode : ''}`)
     content.append(title, details)
-    const resolved = item.state === 'closed'
-    const state = createElement('span', `incident-state ${resolved ? 'resolved' : ''}`, resolved ? 'RESOLVIDO' : 'EM ANDAMENTO')
+    const resolved = item.state === 'resolved'
+    const dismissed = item.state === 'dismissed'
+    const state = createElement('span', `incident-state ${resolved ? 'resolved' : ''}`, resolved ? 'RESOLVIDO' : dismissed ? 'ENCERRADO MANUALMENTE' : 'EM ANDAMENTO')
     card.append(content, state)
     return card
   })
