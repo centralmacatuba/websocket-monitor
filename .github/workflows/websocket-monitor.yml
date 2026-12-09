@@ -79,8 +79,6 @@ jobs:
           WS_NOTIFY_WEBHOOK_SECRET: ${{ secrets.WS_NOTIFY_WEBHOOK_SECRET }}
           WS_NOTIFY_TIMEOUT_MS: ${{ vars.WS_NOTIFY_TIMEOUT_MS }}
         run: |
-          test -n "$GITHUB_TOKEN" || { echo "::error::Set the CM_GITHUB_TOKEN Actions secret before running the monitor."; exit 1; }
-          test -n "$WS_MONITOR_HISTORY_AUTHOR" || { echo "::error::Set the WS_MONITOR_HISTORY_AUTHOR Actions variable to the CM_GITHUB_TOKEN owner's GitHub login."; exit 1; }
           pnpm monitor
 
   publish-status:
