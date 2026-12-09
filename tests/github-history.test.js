@@ -439,3 +439,20 @@ test('ignores configured assignees that GitHub says cannot be assigned', async (
   assert.equal(result.events.length, 1)
   assert.deepEqual(JSON.parse(calls.at(-1).options.body).assignees, [])
 })
+
+test('continues persisting other services when one history comment write fails', async () => {
+  const metricsIssue = { number: 44, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
+    { match: (url) => url.includes('/issues/44/comments?'), status: 200, body: [] },
+    { match: (url, options) => url.endsWith('/issues/44/comments') && options.method === 'POST' && options.body.includes('mcraft-p2p'), status: 500, body: {} },
+    { match: (url, options) => url.endsWith('/issues/44/comments') && options.method === 'POST', status: 201, body: { id: 45 } },
+  ])
+  const result = await recordCheckHistory([
+    { service: 'mcraft-p2p', name: 'Trystero', ok: true, elapsedMs: 10, attempts: 1 },
+    { service: 'eaglercraft-wisp', name: 'Wisp', ok: true, elapsedMs: 20, attempts: 1 },
+  ], env, { fetchImpl, now: Date.UTC(2026, 10, 28, 12) })
+  assert.deepEqual(result.errors, ['mcraft-p2p'])
+  assert.deepEqual(result.writes.map((write) => write.service), ['eaglercraft-wisp'])
+  assert.equal(calls.filter((call) => call.options.method === 'POST').length, 2)
+})
