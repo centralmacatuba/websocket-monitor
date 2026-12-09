@@ -133,7 +133,7 @@ export function probeMinecraftStatusStream(stream, {
       }
     }
 
-    const timer = setTimeout(() => finish(new Error('Minecraft Server List Ping timed out')), timeoutMs)
+    const timer = setTimeout(() => finish(new Error('Minecraft protocol timed out during Server List Ping')), timeoutMs)
     stream.on('data', onData)
     stream.once('error', onError)
     stream.once('close', onClose)
