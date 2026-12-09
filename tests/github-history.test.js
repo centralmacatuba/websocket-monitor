@@ -325,6 +325,7 @@ test('incident synchronization paginates before deciding an issue is absent', as
   const { fetchImpl, calls } = mockFetch([
     { match: (url) => url.includes('/issues?state=open') && /[?&]page=1$/.test(url), status: 200, body: firstPage },
     { match: (url) => url.includes('/issues?state=open') && /[?&]page=2$/.test(url), status: 200, body: [active] },
+    { match: (url) => url.includes('/issues/501/comments?'), status: 200, body: [] },
     { match: (url) => url.endsWith('/issues/501/comments'), status: 201, body: {} },
     { match: (url) => url.endsWith('/issues/501'), status: 200, body: {} },
   ])
