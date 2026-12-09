@@ -1,6 +1,8 @@
 import { applyServiceFreshness } from './freshness.js'
 
 const $ = (selector) => document.querySelector(selector)
+let latestRequestId = 0
+let lastSnapshot = null
 
 const statusLabels = { operational: 'Operacional', degraded: 'Desempenho degradado', down: 'Indisponível', maintenance: 'Em manutenção', unknown: 'Sem dados recentes' }
 const safeStatus = (value) => Object.hasOwn(statusLabels, value) ? value : 'unknown'
@@ -26,9 +28,9 @@ const number = (value) => value == null ? '—' : new Intl.NumberFormat('pt-BR')
 const percent = (value) => value == null ? 'Coletando dados' : `${value.toFixed(3).replace('.', ',')}%`
 const dateTime = (value) => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : '—'
 
-function applyFreshness(status) {
+function applyFreshness(status, maintenances = []) {
   const now = Date.now()
-  const services = (status.services ?? []).map((service) => applyServiceFreshness(service, now))
+  const services = (status.services ?? []).map((service) => applyServiceFreshness(service, now, maintenances))
   const priority = ['down', 'degraded', 'unknown', 'maintenance', 'operational']
   const overallStatus = priority.find((candidate) => services.some((service) => service.status === candidate)) ?? 'unknown'
   return { ...status, services, overallStatus }
@@ -229,7 +231,7 @@ function renderBadges(badges) {
 }
 
 function renderSnapshot(snapshot) {
-  const freshStatus = applyFreshness(snapshot.status)
+  const freshStatus = applyFreshness(snapshot.status, snapshot.maintenance.maintenances ?? [])
   renderOverall(freshStatus.overallStatus, freshStatus.services)
   renderServices(freshStatus.services)
   renderLatency(freshStatus.services, snapshot.history)
