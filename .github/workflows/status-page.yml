@@ -2,9 +2,6 @@ name: Publish Status Page
 
 on:
   workflow_call:
-    secrets:
-      CM_GITHUB_TOKEN:
-        required: true
   workflow_dispatch:
   push:
     branches:
@@ -13,6 +10,7 @@ on:
       - status-page/**
       - scripts/build-status-data.js
       - src/status-data.js
+      - src/metrics.js
       - .github/workflows/status-page.yml
 
 permissions:
@@ -24,6 +22,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/principal'
     name: Build public status data
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -45,8 +44,8 @@ jobs:
 
       - name: Generate status metrics and badges
         env:
-          GITHUB_TOKEN: ${{ secrets.CM_GITHUB_TOKEN }}
-          WS_MONITOR_HISTORY_AUTHOR: ${{ vars.WS_MONITOR_HISTORY_AUTHOR }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WS_MONITOR_HISTORY_AUTHOR: github-actions[bot]
           WS_MONITOR_INTERVAL_MINUTES: ${{ vars.WS_MONITOR_INTERVAL_MINUTES }}
           WS_INCIDENT_CONFIRMATION_FAILURES: ${{ vars.WS_INCIDENT_CONFIRMATION_FAILURES }}
           MCRAFT_P2P_MONITOR_INTERVAL_MINUTES: ${{ vars.MCRAFT_P2P_MONITOR_INTERVAL_MINUTES }}
