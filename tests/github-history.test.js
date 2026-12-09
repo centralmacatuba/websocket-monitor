@@ -145,12 +145,13 @@ test('does not open an incident for only one failed sample by default', async ()
 test('closes an active incident after recovery', async () => {
   const { fetchImpl, calls } = mockFetch([
     { match: (url) => url.includes('/issues?state=open'), status: 200, body: [{ number: 9, title: '[WebSocket Monitor][DOWN][eaglercraft-wisp] Wisp', user: { login: 'github-actions[bot]' } }] },
+    { match: (url) => url.includes('/issues/9/comments?'), status: 200, body: [] },
     { match: (url) => url.endsWith('/issues/9/comments'), status: 201, body: {} },
     { match: (url) => url.endsWith('/issues/9'), status: 200, body: {} },
   ])
   await syncIncidents([{ service: 'eaglercraft-wisp', name: 'Wisp', ok: true, elapsedMs: 12 }], env, { fetchImpl })
-  assert.equal(calls.length, 3)
-  assert.match(calls[2].options.body, /"state":"closed"/)
+  assert.equal(calls.length, 4)
+  assert.match(calls[3].options.body, /"state":"closed"/)
 })
 
 test('records first real protocol check in a new daily service series', async () => {
@@ -328,9 +329,9 @@ test('incident synchronization paginates before deciding an issue is absent', as
     { match: (url) => url.endsWith('/issues/501'), status: 200, body: {} },
   ])
   await syncIncidents([{ service: 'eaglercraft-wisp', name: 'Wisp', ok: true }], env, { fetchImpl })
-  assert.equal(calls.length, 4)
+  assert.equal(calls.length, 5)
   assert.ok(calls[1].url.includes('page=2'))
-  assert.match(calls[2].url, /issues\/501\/comments$/)
+  assert.match(calls[3].url, /issues\/501\/comments$/)
 })
 
 test('metrics history lookup paginates issues and comments before creating a series', async () => {
@@ -358,7 +359,7 @@ test('resets consecutive failures after a recovered incident even if recovery hi
   const recoveredAt = Date.UTC(2026, 10, 27, 12)
   const now = recoveredAt + 5 * 60 * 1000
   const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
-  const body = [marker, '', '```json', JSON.stringify({
+  const body = [`<!-- websocket-monitor-recovery:v1:eaglercraft-wisp:${recoveredAt} -->`, marker, '', '```json', JSON.stringify({
     version: 1, service: 'eaglercraft-wisp', date: '2026-11-27',
     samples: [[recoveredAt - 600000, 0, null, 8, 'connection_timeout'], [recoveredAt - 300000, 0, null, 8, 'connection_timeout'], [now, 0, null, 8, 'connection_timeout']],
   }), '```'].join('\n')
