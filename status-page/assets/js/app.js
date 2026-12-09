@@ -4,7 +4,7 @@ const $ = (selector) => document.querySelector(selector)
 let latestRequestId = 0
 let lastSnapshot = null
 
-const statusLabels = { operational: 'Operacional', degraded: 'Desempenho degradado', down: 'Indisponível', maintenance: 'Em manutenção', unknown: 'Sem dados recentes' }
+const statusLabels = { disabled: 'Desativado', operational: 'Operacional', degraded: 'Desempenho degradado', down: 'Indisponível', maintenance: 'Em manutenção', unknown: 'Sem dados recentes' }
 const safeStatus = (value) => Object.hasOwn(statusLabels, value) ? value : 'unknown'
 function safeIncidentUrl(value) {
   try {
