@@ -38,12 +38,17 @@ const metricsIssue = findMetricsIssue(issues, trustedAuthor)
 const now = Date.now()
 const cutoff = now - 30 * 24 * 60 * 60 * 1000
 const samplesByService = Object.fromEntries(config.services.map((service) => [service.id, []]))
+const latestRecoveryByService = Object.fromEntries(config.services.map((service) => [service.id, 0]))
 
 if (metricsIssue) {
   const since = new Date(cutoff).toISOString()
   const comments = await allPages(`${repoPath}/issues/${metricsIssue.number}/comments?since=${encodeURIComponent(since)}`)
   for (const comment of comments) {
     if (comment.user?.login !== trustedAuthor) continue
+    const recovery = comment.body?.match(/<!-- websocket-monitor-recovery:v1:([a-z0-9_-]+):(\d+) -->/)
+    if (recovery && latestRecoveryByService[recovery[1]] !== undefined) {
+      latestRecoveryByService[recovery[1]] = Math.max(latestRecoveryByService[recovery[1]], Number(recovery[2]))
+    }
     const marker = comment.body?.match(/websocket-monitor-series:v1:([a-z0-9_-]+):(\d{4}-\d{2}-\d{2})/)
     if (!marker || !samplesByService[marker[1]]) continue
     const payload = comment.body.match(/\`\`\`json\s*([\s\S]*?)\s*\`\`\`/)
@@ -56,6 +61,14 @@ if (metricsIssue) {
           && (sample[1] === 0 || sample[1] === 1)) samplesByService[marker[1]].push(sample)
       }
     } catch { /* Ignore malformed or manually edited history comments. */ }
+  }
+}
+
+for (const issue of issues) {
+  if (issue.pull_request || issue.user?.login !== trustedAuthor || issue.state !== 'closed' || !Number.isFinite(Date.parse(issue.closed_at))) continue
+  const match = issue.title?.match(/^\[WebSocket Monitor\]\[DOWN\]\[([^\]]+)\]/)
+  if (match && latestRecoveryByService[match[1]] !== undefined) {
+    latestRecoveryByService[match[1]] = Math.max(latestRecoveryByService[match[1]], Date.parse(issue.closed_at))
   }
 }
 
@@ -89,6 +102,7 @@ const services = config.services.map((service) => buildServiceSummary(
     ...service,
     expectedIntervalMinutes: effectiveIntervalMinutes(process.env[service.intervalVariable], globalInterval),
     incidentConfirmationFailures,
+    latestRecoveryAt: latestRecoveryByService[service.id],
   },
   samplesByService[service.id],
   now,
