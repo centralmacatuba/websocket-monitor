@@ -419,3 +419,22 @@ test('does not create a second incident issue for a repeated failure', async () 
   assert.deepEqual(repeated.events, [])
   assert.equal(calls.filter((call) => call.url.endsWith('/issues') && call.options.method === 'POST').length, 1)
 })
+
+test('ignores configured assignees that GitHub says cannot be assigned', async () => {
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.endsWith('/assignees/not-a-repository-collaborator'), status: 404, body: {} },
+    { match: (url, options) => url.endsWith('/issues') && options.method === 'POST', status: 201, body: { number: 70 } },
+  ])
+  const configured = {
+    ...env,
+    WS_MONITOR_ASSIGNEES_JSON: JSON.stringify({ 'eaglercraft-wisp': ['not-a-repository-collaborator'] }),
+  }
+  const result = await syncIncidents(
+    [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }],
+    configured,
+    { fetchImpl },
+  )
+  assert.equal(result.events.length, 1)
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body).assignees, [])
+})
