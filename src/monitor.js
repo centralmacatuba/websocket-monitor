@@ -21,7 +21,7 @@ const SERVICES = [
     name: 'Minecraft Java (Paper 1.21.x)',
     enabledKey: 'MINECRAFT_PAPER_MONITOR_ENABLED',
     intervalKey: 'MINECRAFT_PAPER_MONITOR_INTERVAL_MINUTES',
-    resolveTarget: (env) => ({ host: env.MINECRAFT_PAPER_HOST, port: positiveInteger(env.MINECRAFT_PAPER_PORT, 25565), protocolVersion: positiveInteger(env.MINECRAFT_PAPER_PROTOCOL_VERSION, 767) }),
+    resolveTarget: (env) => env.MINECRAFT_PAPER_HOST ? ({ host: env.MINECRAFT_PAPER_HOST, port: positiveInteger(env.MINECRAFT_PAPER_PORT, 25565), protocolVersion: positiveInteger(env.MINECRAFT_PAPER_PROTOCOL_VERSION, 767) }) : null,
     validateTarget: (target) => {
       if (typeof target.host !== 'string' || !target.host.trim() || /[\\r\\n\\0]/.test(target.host)) throw new Error('Invalid Paper host')
     },
