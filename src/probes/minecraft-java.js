@@ -178,3 +178,30 @@ export function createWebSocketDuplex(socket) {
   socket.once('error', (error) => stream.destroy(error))
   return stream
 }
+
+
+import net from 'node:net'
+
+/** Direct TCP Paper probe using the same read-only Java SLP exchange as tunneled probes. */
+export async function checkMinecraftPaper(target, { timeoutMs = 10_000, connectImpl = net.createConnection } = {}) {
+  if (!target || typeof target.host !== 'string' || !target.host.trim()
+    || !Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {
+    throw new Error('Invalid Paper server target')
+  }
+  const socket = connectImpl({ host: target.host, port: target.port })
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Minecraft TCP connection timed out')), timeoutMs)
+      socket.once('connect', () => { clearTimeout(timer); resolve() })
+      socket.once('error', (error) => { clearTimeout(timer); reject(error) })
+    })
+    return await probeMinecraftStatusStream(socket, {
+      host: target.host,
+      port: target.port,
+      protocolVersion: target.protocolVersion ?? 767,
+      timeoutMs,
+    })
+  } finally {
+    if (!socket.destroyed) socket.destroy()
+  }
+}
