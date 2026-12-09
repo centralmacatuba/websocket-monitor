@@ -56,6 +56,17 @@ function incidentAssignees(env, service) {
   } catch { return [] }
 }
 
+async function assignableIncidentAssignees(env, service, repository, token, fetchImpl, apiUrl) {
+  const candidates = incidentAssignees(env, service)
+  const checked = await Promise.all(candidates.map(async (username) => {
+    try {
+      await githubRequest(`${repository}/assignees/${encodeURIComponent(username)}`, token, {}, fetchImpl, apiUrl)
+      return username
+    } catch { return null }
+  }))
+  return checked.filter(Boolean)
+}
+
 async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, closedIssues, maintenances, token, fetchImpl, apiUrl, now, repository) {
   if (!metricsIssue) return 0
   const comments = await githubRequestAllPages(
@@ -144,7 +155,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
         body: JSON.stringify({
           title,
           body: incidentBody(result, now),
-          assignees: incidentAssignees(env, result.service),
+          assignees: await assignableIncidentAssignees(env, result.service, repository, token, fetchImpl, apiUrl),
         }),
       }, fetchImpl, apiUrl)
       events.push({
