@@ -109,7 +109,7 @@ test('a durable recovery boundary prevents old failures from being counted again
   const series = [marker, '', '```json', JSON.stringify({
     version: 1, service: 'eaglercraft-wisp', date: '2026-11-27',
     samples: [[now - 2000, 0, null, 8, 'connection_timeout']],
-  }), '```'].join('\\n')
+  }), '```'].join('\n')
   const { fetchImpl, calls } = mockFetch([
     { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
     { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
