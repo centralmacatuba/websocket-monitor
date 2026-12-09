@@ -145,6 +145,7 @@ async function syncNotificationOutbox(events, metricsIssueNumber, env, options =
   const apiUrl = env.GITHUB_API_URL ?? 'https://api.github.com'
   const trustedAuthor = env.WS_MONITOR_HISTORY_AUTHOR || 'github-actions[bot]'
   const destinations = enabledNotificationDestinations(env)
+  if (!destinations.length) return { results: [], errors: [] }
   const comments = await githubRequestAllPages(`${repository}/issues/${metricsIssueNumber}/comments`, token, fetchImpl, apiUrl)
   const results = []
   const errors = []
@@ -219,7 +220,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
   const confirmationFailures = Number.isSafeInteger(configuredConfirmations) && configuredConfirmations >= 1
     ? Math.min(10, configuredConfirmations)
     : 2
-  const allIssues = confirmationFailures > 1 || options.historyWriteFailed || results.some((result) => result.ok === true)
+  const allIssues = confirmationFailures > 1 || options.historyWriteFailed
     ? await githubRequestAllPages(`${repository}/issues?state=all&sort=updated&direction=desc`, token, fetchImpl, apiUrl)
     : openIssues
   let metricsIssue = findMetricsIssue(allIssues, trustedAuthor)
