@@ -210,3 +210,9 @@ test('returns a failing workflow exit code when GitHub history synchronization f
   assert.equal(code, 1)
   assert.equal(entries.error.some((message) => message.includes('Não foi possível atualizar o histórico')), true)
 })
+
+test('fails a scheduled monitor run when every service is disabled by configuration', async () => {
+  const { log } = createLog()
+  const code = await runMonitor({ WS_MONITOR_REQUIRE_ENABLED_SERVICE: 'true' }, { log })
+  assert.equal(code, 1)
+})
