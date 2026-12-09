@@ -29,8 +29,19 @@ function safeWebhookUrl(value) {
 }
 
 /** Deliver an incident transition to the explicitly enabled external channels. */
+export function enabledNotificationDestinations(env = process.env) {
+  return [
+    ['discord', 'WS_NOTIFY_DISCORD_ENABLED'],
+    ['telegram', 'WS_NOTIFY_TELEGRAM_ENABLED'],
+    ['webhook', 'WS_NOTIFY_WEBHOOK_ENABLED'],
+  ].filter(([, key]) => enabled(env[key])).map(([destination]) => destination)
+}
+
+/** Deliver an incident transition to the explicitly enabled external channels. */
 export async function dispatchNotifications(event, env = process.env, options = {}) {
   const fetchImpl = options.fetchImpl ?? fetch
+  const requestedDestinations = Array.isArray(options.destinations) ? new Set(options.destinations) : null
+  const allows = (destination) => !requestedDestinations || requestedDestinations.has(destination)
   const timeoutMs = Number.isSafeInteger(Number(env.WS_NOTIFY_TIMEOUT_MS)) && Number(env.WS_NOTIFY_TIMEOUT_MS) > 0
     ? Math.min(Number(env.WS_NOTIFY_TIMEOUT_MS), 15_000)
     : 8_000
@@ -47,7 +58,7 @@ export async function dispatchNotifications(event, env = process.env, options = 
   const text = notificationText(event)
   const tasks = []
 
-  if (enabled(env.WS_NOTIFY_DISCORD_ENABLED)) {
+  if (enabled(env.WS_NOTIFY_DISCORD_ENABLED) && allows('discord')) {
     if (!env.WS_NOTIFY_DISCORD_WEBHOOK_URL) tasks.push(['discord', async () => { throw new Error('missing configuration') }])
     else tasks.push(['discord', async () => {
       const response = await fetchImpl(safeWebhookUrl(env.WS_NOTIFY_DISCORD_WEBHOOK_URL), {
@@ -60,7 +71,7 @@ export async function dispatchNotifications(event, env = process.env, options = 
     }])
   }
 
-  if (enabled(env.WS_NOTIFY_TELEGRAM_ENABLED)) {
+  if (enabled(env.WS_NOTIFY_TELEGRAM_ENABLED) && allows('telegram')) {
     if (!env.WS_NOTIFY_TELEGRAM_BOT_TOKEN || !env.WS_NOTIFY_TELEGRAM_CHAT_ID) tasks.push(['telegram', async () => { throw new Error('missing configuration') }])
     else tasks.push(['telegram', async () => {
       const response = await fetchImpl(`https://api.telegram.org/bot${env.WS_NOTIFY_TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -73,7 +84,7 @@ export async function dispatchNotifications(event, env = process.env, options = 
     }])
   }
 
-  if (enabled(env.WS_NOTIFY_WEBHOOK_ENABLED)) {
+  if (enabled(env.WS_NOTIFY_WEBHOOK_ENABLED) && allows('webhook')) {
     if (!env.WS_NOTIFY_WEBHOOK_URL) tasks.push(['webhook', async () => { throw new Error('missing configuration') }])
     else tasks.push(['webhook', async () => {
       const url = safeWebhookUrl(env.WS_NOTIFY_WEBHOOK_URL)
