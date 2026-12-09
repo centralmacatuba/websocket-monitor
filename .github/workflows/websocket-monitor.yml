@@ -9,8 +9,6 @@ on:
 permissions:
   contents: read
   issues: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: websocket-relay-monitor
@@ -18,6 +16,7 @@ concurrency:
 
 jobs:
   monitor:
+    if: github.ref == 'refs/heads/principal'
     name: Check enabled relay protocols
     permissions:
       contents: read
@@ -47,8 +46,8 @@ jobs:
 
       - name: Check configured protocols
         env:
-          GITHUB_TOKEN: ${{ secrets.CM_GITHUB_TOKEN }}
-          WS_MONITOR_HISTORY_AUTHOR: ${{ vars.WS_MONITOR_HISTORY_AUTHOR }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WS_MONITOR_HISTORY_AUTHOR: github-actions[bot]
           GITHUB_REPOSITORY: ${{ github.repository }}
           WS_MONITOR_ENABLED: ${{ vars.WS_MONITOR_ENABLED }}
           WS_MONITOR_INTERVAL_MINUTES: ${{ vars.WS_MONITOR_INTERVAL_MINUTES }}
@@ -93,5 +92,3 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/status-page.yml
-    secrets:
-      CM_GITHUB_TOKEN: ${{ secrets.CM_GITHUB_TOKEN }}
