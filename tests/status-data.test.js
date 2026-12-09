@@ -65,6 +65,22 @@ test('classifies stale samples as unknown instead of reporting false uptime', ()
   assert.equal(classifyService([[now - 16 * 60_000, 1, 100, 1]], config, now).status, 'unknown')
 })
 
+test('successful checks during maintenance break the consecutive failure sequence', () => {
+  const confirmedConfig = { ...config, incidentConfirmationFailures: 2 }
+  const maintenance = [{
+    service: config.id,
+    startsAt: new Date(now - 1500).toISOString(),
+    endsAt: new Date(now - 500).toISOString(),
+  }]
+  const result = classifyService([
+    [now - 2000, 0, null, 8, 'connection_timeout'],
+    [now - 1000, 1, 150, 1, null],
+    [now - 100, 0, null, 8, 'connection_timeout'],
+  ], confirmedConfig, now, maintenance)
+  assert.equal(result.status, 'unknown')
+  assert.equal(result.reason, 'pending-confirmation')
+})
+
 test('global active maintenance applies to every service', () => {
   const maintenance = [{ service: 'all', title: 'Network maintenance', startsAt: new Date(now - 1000).toISOString(), endsAt: new Date(now + 1000).toISOString() }]
   assert.equal(classifyService([[now - 500, 0, 500, 8]], config, now, maintenance).status, 'maintenance')
@@ -85,6 +101,24 @@ test('generates a safe SVG badge with escaped text', () => {
   const svg = makeBadgeSvg('status', '<down>', '#cf222e')
   assert.match(svg, /&lt;down&gt;/)
   assert.match(svg, /<svg/)
+})
+
+test('applies a maintenance window that starts after the last published status snapshot', () => {
+  const service = {
+    id: config.id,
+    status: 'operational',
+    lastCheckedAt: new Date(now - 1000).toISOString(),
+    staleAfterMs: 15 * 60_000,
+  }
+  const maintenance = [{
+    service: config.id,
+    status: 'scheduled',
+    startsAt: new Date(now - 500).toISOString(),
+    endsAt: new Date(now + 60_000).toISOString(),
+  }]
+  const result = applyServiceFreshness(service, now, maintenance)
+  assert.equal(result.status, 'maintenance')
+  assert.equal(result.maintenance, maintenance[0])
 })
 
 test('uses the actual five-minute scheduler cadence for status freshness', () => {
