@@ -71,7 +71,7 @@ test('service worker leaves non-GET and cross-origin requests untouched', async 
 test('reusable status workflow and caller retain least-privilege publication permissions', async () => {
   const caller = await readFile(new URL('../.github/workflows/websocket-monitor.yml', import.meta.url), 'utf8')
   const reusable = await readFile(new URL('../.github/workflows/status-page.yml', import.meta.url), 'utf8')
-  assert.match(caller, /uses: \$\/\.github\/workflows\/status-page\.yml/)
+  assert.match(caller, /uses: \.\/\.github\/workflows\/status-page\.yml/)
   assert.match(caller, /pages: write/)
   assert.match(caller, /id-token: write/)
   assert.match(reusable, /workflow_call:/)
@@ -94,7 +94,7 @@ test('navigation falls back to the offline page when the network is unavailable'
 
 test('status page does not use HTML string injection sinks for dynamic data', async () => {
   const app = await readFile(new URL('../status-page/assets/js/app.js', import.meta.url), 'utf8')
-  assert.doesNotMatch(app, /\\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\\.write)\\b/)
+  assert.doesNotMatch(app, /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/)
   assert.match(app, /textContent/)
   assert.match(app, /setAttribute/)
 })
