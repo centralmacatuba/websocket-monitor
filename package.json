@@ -19,7 +19,7 @@
     "@trystero-p2p/ws-relay": "0.26.0",
     "peerjs": "1.5.4",
     "werift": "0.28.0",
-    "ws": "8.22.0"
+    "ws": "8.23.1"
   },
   "license": "MIT"
 }
