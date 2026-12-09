@@ -1,4 +1,5 @@
 import { Duplex } from 'node:stream'
+import net from 'node:net'
 
 function encodeVarInt(value) {
   let remaining = value >>> 0
@@ -65,6 +66,7 @@ export function probeMinecraftStatusStream(stream, {
     const startedAt = Date.now()
     let buffer = Buffer.alloc(0)
     let state = 'status'
+    let statusResponse
     let settled = false
     const pingPayload = Buffer.alloc(8)
     pingPayload.writeBigInt64BE(BigInt(Date.now()))
@@ -77,7 +79,7 @@ export function probeMinecraftStatusStream(stream, {
       stream.off('error', onError)
       stream.off('close', onClose)
       if (error) {
-        try { stream.destroy?.(error) } catch {}
+        try { stream.destroy?.() } catch {}
         reject(error)
       } else {
         try { stream.end?.() } catch {}
@@ -106,13 +108,12 @@ export function probeMinecraftStatusStream(stream, {
           if (!stringLength || stringLength.value > payload.length - stringLength.bytes) {
             return finish(new Error('Malformed Minecraft status response'))
           }
-          let status
           try {
-            status = JSON.parse(payload.subarray(stringLength.bytes, stringLength.bytes + stringLength.value).toString('utf8'))
+            statusResponse = JSON.parse(payload.subarray(stringLength.bytes, stringLength.bytes + stringLength.value).toString('utf8'))
           } catch {
             return finish(new Error('Minecraft status response was not valid JSON'))
           }
-          if (!status || typeof status !== 'object' || !status.version || !status.players) {
+          if (!statusResponse || typeof statusResponse !== 'object' || !statusResponse.version || !statusResponse.players) {
             return finish(new Error('Minecraft status response is missing required fields'))
           }
           state = 'pong'
@@ -122,11 +123,11 @@ export function probeMinecraftStatusStream(stream, {
         }
         if (state === 'pong' && packetId.value === 1 && payload.length === 8 && payload.equals(pingPayload)) {
           return finish(null, {
-            status,
-            version: status.version.name,
-            protocolVersion: status.version.protocol,
-            playersOnline: status.players.online,
-            playersMax: status.players.max,
+            status: statusResponse,
+            version: statusResponse.version.name,
+            protocolVersion: statusResponse.version.protocol,
+            playersOnline: statusResponse.players.online,
+            playersMax: statusResponse.players.max,
           })
         }
         return finish(new Error('Unexpected Minecraft SLP packet or mismatched Pong'))
@@ -150,7 +151,7 @@ export function createWebSocketDuplex(socket) {
   const stream = new Duplex({
     read() {},
     write(chunk, _encoding, callback) {
-      if (socket.readyState !== socket.OPEN) {
+      if (socket.readyState !== 1) {
         callback(new Error('WebSocket tunnel is not open'))
         return
       }
@@ -161,7 +162,7 @@ export function createWebSocketDuplex(socket) {
       callback()
     },
     destroy(error, callback) {
-      if (socket.readyState === socket.OPEN || socket.readyState === socket.CONNECTING) {
+      if (socket.readyState === 1 || socket.readyState === 0) {
         try { socket.terminate() } catch {}
       }
       callback(error)
@@ -179,8 +180,6 @@ export function createWebSocketDuplex(socket) {
   return stream
 }
 
-
-import net from 'node:net'
 
 /** Direct TCP Paper probe using the same read-only Java SLP exchange as tunneled probes. */
 export async function checkMinecraftPaper(target, { timeoutMs = 10_000, connectImpl = net.createConnection } = {}) {
