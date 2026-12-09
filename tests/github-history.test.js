@@ -212,8 +212,9 @@ test('keeps completed incident events when a later service API call fails', asyn
     { service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 },
     { service: 'eaglercraft-relay', name: 'Relay', ok: false, attempts: 3 },
   ], env, { fetchImpl })
-  assert.equal(result.events.length, 1)
+  assert.equal(result.events.length, 2)
   assert.equal(result.events[0].service, 'eaglercraft-wisp')
+  assert.equal(result.events[1].service, 'eaglercraft-relay')
   assert.deepEqual(result.errors, [{ service: 'eaglercraft-relay', reason: 'github-api-failure' }])
 })
 
@@ -370,6 +371,9 @@ test('resets consecutive failures after a recovered incident even if recovery hi
     title: '[WebSocket Monitor][DOWN][eaglercraft-wisp] Wisp',
     state: 'closed',
     closed_at: new Date(recoveredAt).toISOString(),
+    created_at: '2026-11-27T12:00:00.000Z',
+    body: '- **Confirmed at (UTC):** 2026-11-27T12:00:00.000Z',
+    html_url: 'https://github.com/owner/repo/issues/7',
     user: { login: 'github-actions[bot]' },
   }
   const { fetchImpl, calls } = mockFetch([
@@ -418,7 +422,9 @@ test('does not create a second incident issue for a repeated failure', async () 
   const failure = [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }]
   await syncIncidents(failure, env, { fetchImpl })
   const repeated = await syncIncidents(failure, env, { fetchImpl })
-  assert.deepEqual(repeated.events, [])
+  assert.equal(repeated.events.length, 1)
+  assert.equal(repeated.events[0].type, 'incident.opened')
+  assert.equal(repeated.events[0].timestamp, '2026-11-27T12:00:00.000Z')
   assert.equal(calls.filter((call) => call.url.endsWith('/issues') && call.options.method === 'POST').length, 1)
 })
 
