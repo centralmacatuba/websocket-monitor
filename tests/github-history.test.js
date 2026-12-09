@@ -84,6 +84,46 @@ test('a successful sample during maintenance breaks consecutive failure confirma
   assert.equal(calls.length, 3)
 })
 
+test('records a durable success boundary when the daily history write failed', async () => {
+  const now = Date.UTC(2026, 10, 27, 12)
+  const metricsIssue = { number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
+    { match: (url, options) => url.endsWith('/issues/15/comments') && options.method === 'POST', status: 201, body: { id: 102 } },
+  ])
+  await syncIncidents(
+    [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: true, elapsedMs: 120 }],
+    defaultEnv,
+    { fetchImpl, now, historyWriteFailed: true },
+  )
+  assert.equal(calls.length, 3)
+  assert.match(calls[2].options.body, /websocket-monitor-recovery:v1:eaglercraft-wisp:1795780800000/)
+})
+
+test('a durable recovery boundary prevents old failures from being counted again', async () => {
+  const now = Date.UTC(2026, 10, 27, 12)
+  const metricsIssue = { number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const recovery = `<!-- websocket-monitor-recovery:v1:eaglercraft-wisp:${now - 1000} -->`
+  const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
+  const series = [marker, '', '```json', JSON.stringify({
+    version: 1, service: 'eaglercraft-wisp', date: '2026-11-27',
+    samples: [[now - 2000, 0, null, 8, 'connection_timeout']],
+  }), '```'].join('\\n')
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 102, body: recovery }, { id: 101, body: series }] },
+  ])
+  const result = await syncIncidents(
+    [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }],
+    defaultEnv,
+    { fetchImpl, now },
+  )
+  assert.deepEqual(result.events, [])
+  assert.equal(calls.length, 3)
+})
+
 test('does not open an incident for only one failed sample by default', async () => {
   const now = Date.UTC(2026, 10, 27, 12)
   const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
