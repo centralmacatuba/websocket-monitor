@@ -93,8 +93,14 @@ async function checkTrysteroInProcess(url, { timeoutMs = 15_000, joinRoomImpl = 
       if (code !== 0) settleAck(new Error('Trystero worker exited before acknowledgement'))
     }
     child.once('exit', onChildExit)
-    action.onMessage = (message) => {
-      if (message?.kind === 'ack' && message.nonce === nonce) settleAck()
+    action.onMessage = async (message) => {
+      if (message?.kind !== 'ack' || message.nonce !== nonce) return
+      try {
+        await action.send({ kind: 'receipt', nonce })
+        settleAck()
+      } catch (error) {
+        settleAck(error)
+      }
     }
     room.onPeerJoin = async () => {
       try { await action.send({ kind: 'probe', nonce }) } catch (error) { settleAck(error) }
