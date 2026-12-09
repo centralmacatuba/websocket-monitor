@@ -5,6 +5,10 @@ import { checkTrystero } from './probes/trystero.js'
 import { checkEaglerRelay } from './probes/eaglercraft-relay.js'
 import { checkPeerJs } from './probes/peerjs.js'
 import { checkWisp } from './probes/wisp.js'
+import { checkMinecraftPaper } from './probes/minecraft-java.js'
+import { checkEaglerXPaper } from './probes/eaglerxpaper.js'
+import { checkWebSocketProxyPaper } from './probes/websocket-proxy-paper.js'
+import { checkMwcProxy } from './probes/mwc-proxy.js'
 import { publishGitHubHistory } from './github-history.js'
 
 const SERVICES = [
@@ -12,6 +16,47 @@ const SERVICES = [
   { id: 'eaglercraft-relay', name: 'EaglerCraft Relay', urlKey: 'EAGLERCRAFT_RELAY_WS_URL', enabledKey: 'EAGLERCRAFT_RELAY_MONITOR_ENABLED', intervalKey: 'EAGLERCRAFT_RELAY_MONITOR_INTERVAL_MINUTES', maxAttempts: 3, retryDelayMs: 20_000, probe: checkEaglerRelay },
   { id: 'mcraft-p2p-peerjs', name: 'Mcraft P2P (PeerJS legado)', urlKey: 'MCRAFT_P2P_PEERJS_WS_URL', enabledKey: 'MCRAFT_P2P_PEERJS_MONITOR_ENABLED', intervalKey: 'MCRAFT_P2P_PEERJS_MONITOR_INTERVAL_MINUTES', probe: checkPeerJs },
   { id: 'eaglercraft-wisp', name: 'EaglerCraft Wisp v2', urlKey: 'EAGLERCRAFT_WISP_WS_URL', enabledKey: 'EAGLERCRAFT_WISP_MONITOR_ENABLED', intervalKey: 'EAGLERCRAFT_WISP_MONITOR_INTERVAL_MINUTES', probe: checkWisp },
+  {
+    id: 'minecraft-paper',
+    name: 'Minecraft Java (Paper 1.21.x)',
+    enabledKey: 'MINECRAFT_PAPER_MONITOR_ENABLED',
+    intervalKey: 'MINECRAFT_PAPER_MONITOR_INTERVAL_MINUTES',
+    resolveTarget: (env) => ({ host: env.MINECRAFT_PAPER_HOST, port: positiveInteger(env.MINECRAFT_PAPER_PORT, 25565), protocolVersion: positiveInteger(env.MINECRAFT_PAPER_PROTOCOL_VERSION, 767) }),
+    validateTarget: (target) => {
+      if (typeof target.host !== 'string' || !target.host.trim() || /[\\r\\n\\0]/.test(target.host)) throw new Error('Invalid Paper host')
+    },
+    probe: checkMinecraftPaper,
+  },
+  {
+    id: 'eaglerxpaper',
+    name: 'EaglerXPaper MOTD',
+    urlKey: 'EAGLERXPAPER_WS_URL',
+    enabledKey: 'EAGLERXPAPER_MONITOR_ENABLED',
+    intervalKey: 'EAGLERXPAPER_MONITOR_INTERVAL_MINUTES',
+    probe: checkEaglerXPaper,
+  },
+  {
+    id: 'mcraft-websocket-proxy-paper',
+    name: 'Mcraft WebSocket Proxy (Paper)',
+    urlKey: 'MCRAFT_WEBSOCKET_PROXY_PAPER_WS_URL',
+    enabledKey: 'MCRAFT_WEBSOCKET_PROXY_PAPER_MONITOR_ENABLED',
+    intervalKey: 'MCRAFT_WEBSOCKET_PROXY_PAPER_INTERVAL_MINUTES',
+    probe: checkWebSocketProxyPaper,
+    resolveOptions: (env) => ({ targetHost: env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST, targetPort: positiveInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT, 25565), protocolVersion: positiveInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_PROTOCOL_VERSION, 767) }),
+  },
+  {
+    id: 'mwc-proxy',
+    name: 'MWC Proxy (Minecraft-over-WebSocket)',
+    urlKey: 'MWC_PROXY_BASE_URL',
+    enabledKey: 'MWC_PROXY_MONITOR_ENABLED',
+    intervalKey: 'MWC_PROXY_MONITOR_INTERVAL_MINUTES',
+    probe: checkMwcProxy,
+    validateTarget: (target) => {
+      const parsed = new URL(target)
+      if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.hash) throw new Error('Invalid MWC proxy URL')
+    },
+    resolveOptions: (env) => ({ targetHost: env.MWC_PROXY_TARGET_HOST, targetPort: positiveInteger(env.MWC_PROXY_TARGET_PORT, 25565), urlRoot: env.MWC_PROXY_URL_ROOT || '/api/vm/net', protocolVersion: positiveInteger(env.MWC_PROXY_PROTOCOL_VERSION, 767) }),
+  },
 ]
 
 export function positiveInteger(value, fallback) {
@@ -70,7 +115,7 @@ async function runService(service, url, options) {
   for (let attempt = 1; attempt <= effectiveMaxAttempts; attempt += 1) {
     const attemptStartedAt = Date.now()
     try {
-      const result = await probe(url, { timeoutMs })
+      const result = await probe(url, { timeoutMs, ...probeOptions })
       const elapsedMs = Number.isFinite(result.elapsedMs) ? result.elapsedMs : Date.now() - attemptStartedAt
       safeLog(log, 'info', `[UP] ${service.name}: transporte + protocolo OK (${elapsedMs} ms; tentativa ${attempt}/${effectiveMaxAttempts})`)
       return { ok: true, service: service.id, name: service.name, attempts: attempt, ...result, elapsedMs }
@@ -154,7 +199,7 @@ export async function runMonitor(env = process.env, options = {}) {
       }
 
       const probe = options.probes?.[service.id] ?? options.probe ?? service.probe
-      return await runService(service, url, { ...options, log, probe })
+      return await runService(service, url, { ...options, log, probe, probeOptions: service.resolveOptions?.(env) ?? {} })
     } catch {
       safeLog(log, 'error', `[CONFIG] ${service.name}: URL inválida.`)
       return { service: service.id, name: service.name, status: 'misconfigured', ok: false }
