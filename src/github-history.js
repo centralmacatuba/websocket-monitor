@@ -104,9 +104,12 @@ async function countConsecutiveFailures(service, metricsIssue, trustedAuthor, cl
 
 async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, closedIssues, maintenances, confirmationFailures, token, fetchImpl, apiUrl, now, repository) {
   const recent = await readServiceSamples(result.service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository)
-  if (recent[0]?.[1] !== 1) return null
+  let cursor = 0
+  // Skip all successful samples after recovery. This keeps a confirmed but
+  // unrecorded incident discoverable across multiple later healthy checks.
+  while (recent[cursor]?.[1] === 1) cursor += 1
   const failures = []
-  for (const sample of recent.slice(1)) {
+  for (const sample of recent.slice(cursor)) {
     if (sample[1] !== 0) break
     failures.push(sample)
   }
@@ -137,7 +140,7 @@ function renderNotificationOutbox(marker, state) {
 }
 
 /** Persist transitions before delivery and retry only destinations that have not succeeded. */
-async function syncNotificationOutbox(events, metricsIssueNumber, env, options = {}) {
+export async function syncNotificationOutbox(events, metricsIssueNumber, env, options = {}) {
   if (!metricsIssueNumber) return { results: [], errors: events.length ? ['notification-outbox-unavailable'] : [] }
   const token = env.GITHUB_TOKEN
   const repository = repoPath(env.GITHUB_REPOSITORY)
