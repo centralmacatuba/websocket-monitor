@@ -412,6 +412,9 @@ test('does not create a second incident issue for a repeated failure', async () 
   const active = {
     number: 7,
     title: '[WebSocket Monitor][DOWN][eaglercraft-wisp] Wisp',
+    created_at: '2026-11-27T12:00:00.000Z',
+    body: '- **Confirmed at (UTC):** 2026-11-27T12:00:00.000Z',
+    html_url: 'https://github.com/owner/repo/issues/7',
     user: { login: 'github-actions[bot]' },
   }
   const { fetchImpl, calls } = mockFetch([
