@@ -36,7 +36,6 @@ const issues = await allPages(`${repoPath}/issues?state=all&sort=updated&directi
 const trustedAuthor = process.env.WS_MONITOR_HISTORY_AUTHOR || 'github-actions[bot]'
 const metricsIssue = findMetricsIssue(issues, trustedAuthor)
 const now = Date.now()
-const cutoff = now - 30 * 24 * 60 * 60 * 1000
 const samplesByService = Object.fromEntries(config.services.map((service) => [service.id, []]))
 const latestRecoveryByService = Object.fromEntries(config.services.map((service) => [service.id, 0]))
 
@@ -119,8 +118,8 @@ const services = config.services.map((service) => {
 const priority = ['down', 'degraded', 'unknown', 'maintenance', 'operational']
 const activeServices = services.filter((service) => service.status !== 'disabled')
 const overallStatus = priority.find((status) => activeServices.some((service) => service.status === status)) ?? 'unknown'
-const badgeColor = { operational: '#238636', degraded: '#9a6700', down: '#cf222e', maintenance: '#0969da', unknown: '#6e7781' }
-const badgeText = { operational: 'operational', degraded: 'degraded', down: 'down', maintenance: 'maintenance', unknown: 'no data' }
+const badgeColor = { disabled: '#6e7781', operational: '#238636', degraded: '#9a6700', down: '#cf222e', maintenance: '#0969da', unknown: '#6e7781' }
+const badgeText = { disabled: 'disabled', operational: 'operational', degraded: 'degraded', down: 'down', maintenance: 'maintenance', unknown: 'no data' }
 const badgeEntries = [
   { id: 'overall', label: 'status', status: overallStatus },
   ...services.map((service) => ({ id: service.id, label: service.id, status: service.status })),
@@ -164,7 +163,7 @@ const incidents = issues
       title: issue.title.replace(/^\[WebSocket Monitor\]\[DOWN\]\[[^\]]+\]\s*/, ''),
       service: serviceId,
       serviceName: config.services.find((service) => service.id === serviceId)?.name ?? serviceId,
-      state: issue.state,
+      state: issue.state === 'open' ? 'open' : (latestRecoveryByService[serviceId] >= Date.parse(closedAt) - 60_000 ? 'resolved' : 'dismissed'),
       startedAt,
       closedAt,
       duration,
