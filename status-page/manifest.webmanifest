@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Central Macatuba · Status dos serviços",
-  "short_name": "CM Status",
+  "name": "Central Macatuba · WebSocket Monitor",
+  "short_name": "CM WebSocket Monitor",
   "description": "Disponibilidade e histórico dos serviços digitais da Central Macatuba.",
   "lang": "pt-BR",
   "start_url": "./",
