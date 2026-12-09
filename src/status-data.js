@@ -65,6 +65,15 @@ export function classifyService(samples, config, now = Date.now(), maintenances 
 }
 
 export function buildServiceSummary(config, samples, now = Date.now(), maintenances = []) {
+  if (config.enabled === false) {
+    return {
+      id: config.id, name: config.name, status: 'disabled', statusReason: 'disabled',
+      staleAfterMs: Math.max(15, (config.expectedIntervalMinutes ?? 5) * 3) * 60_000,
+      maintenance: null, lastCheckedAt: null, latencyMs: null,
+      latency24h: { samples: 0, averageMs: null, p95Ms: null },
+      uptime: Object.fromEntries(Object.keys(WINDOWS).map((key) => [key, calculateUptime([], now, WINDOWS[key], maintenances)])),
+    }
+  }
   const status = classifyService(samples, config, now, maintenances)
   const staleAfterMs = Math.max(15, (config.expectedIntervalMinutes ?? 5) * 3) * 60_000
   const metrics = Object.fromEntries(Object.entries(WINDOWS).map(([key, duration]) => [
