@@ -42,6 +42,10 @@ const SERVICES = [
     enabledKey: 'MCRAFT_WEBSOCKET_PROXY_PAPER_MONITOR_ENABLED',
     intervalKey: 'MCRAFT_WEBSOCKET_PROXY_PAPER_INTERVAL_MINUTES',
     probe: checkWebSocketProxyPaper,
+    validateTarget: (target, env) => {
+      normalizeWebSocketUrl(target)
+      if (typeof env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST !== 'string' || !env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST.trim()) throw new Error('Paper proxy target host is required')
+    },
     resolveOptions: (env) => ({ targetHost: env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST, targetPort: positiveInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT, 25565), protocolVersion: positiveInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_PROTOCOL_VERSION, 767) }),
   },
   {
@@ -51,9 +55,10 @@ const SERVICES = [
     enabledKey: 'MWC_PROXY_MONITOR_ENABLED',
     intervalKey: 'MWC_PROXY_MONITOR_INTERVAL_MINUTES',
     probe: checkMwcProxy,
-    validateTarget: (target) => {
+    validateTarget: (target, env) => {
       const parsed = new URL(target)
       if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.hash) throw new Error('Invalid MWC proxy URL')
+      if (typeof env.MWC_PROXY_TARGET_HOST !== 'string' || !env.MWC_PROXY_TARGET_HOST.trim()) throw new Error('MWC target host is required')
     },
     resolveOptions: (env) => ({ targetHost: env.MWC_PROXY_TARGET_HOST, targetPort: positiveInteger(env.MWC_PROXY_TARGET_PORT, 25565), urlRoot: env.MWC_PROXY_URL_ROOT || '/api/vm/net', protocolVersion: positiveInteger(env.MWC_PROXY_PROTOCOL_VERSION, 767) }),
   },
@@ -191,7 +196,7 @@ export async function runMonitor(env = process.env, options = {}) {
 
     try {
       if (service.validateTarget) {
-        service.validateTarget(url)
+        service.validateTarget(url, env)
       } else if (service.id === 'mcraft-p2p-peerjs') {
         const parsed = new URL(url)
         if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.hash) {
