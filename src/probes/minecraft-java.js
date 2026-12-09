@@ -123,7 +123,6 @@ export function probeMinecraftStatusStream(stream, {
         }
         if (state === 'pong' && packetId.value === 1 && payload.length === 8 && payload.equals(pingPayload)) {
           return finish(null, {
-            status: statusResponse,
             version: statusResponse.version.name,
             protocolVersion: statusResponse.version.protocol,
             playersOnline: statusResponse.players.online,
