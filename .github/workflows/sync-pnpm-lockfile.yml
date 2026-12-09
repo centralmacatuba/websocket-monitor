@@ -2,12 +2,6 @@ name: Sync pnpm lockfile
 
 on:
   workflow_dispatch:
-  # One-off branch-scoped sync for the reviewed ws security update.
-  push:
-    branches:
-      - feat/websocket-relay-monitor
-    paths:
-      - package.json
 
 permissions:
   contents: read
