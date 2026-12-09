@@ -171,3 +171,10 @@ test('maintenance-period failures do not count toward post-maintenance DOWN conf
   assert.equal(result.status, 'unknown')
   assert.equal(result.reason, 'pending-confirmation')
 })
+
+test('represents intentionally disabled services without making their status unknown', () => {
+  const result = buildServiceSummary({ ...config, enabled: false }, [[now - 1000, 1, 100, 1]], now)
+  assert.equal(result.status, 'disabled')
+  assert.equal(result.lastCheckedAt, null)
+  assert.equal(result.uptime['24h'].checks, 0)
+})
