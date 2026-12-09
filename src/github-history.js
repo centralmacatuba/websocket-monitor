@@ -115,7 +115,7 @@ async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, 
   }
   if (failures.length < confirmationFailures) return null
   const firstFailureAt = failures[failures.length - 1][0]
-  const confirmedAt = failures[confirmationFailures - 1][0]
+  const confirmedAt = failures[failures.length - confirmationFailures][0]
   const title = incidentTitle(result)
   const alreadyRecorded = (closedIssues ?? []).some((issue) =>
     !issue.pull_request && issue.title === title && issue.user?.login === trustedAuthor
@@ -278,7 +278,7 @@ export async function syncIncidents(results, env = process.env, options = {}) {
         : []
       if (failureRun.length < confirmationFailures) continue
       const firstFailureAt = failureRun[failureRun.length - 1][0]
-      const confirmedAt = failureRun[confirmationFailures - 1][0]
+      const confirmedAt = failureRun[failureRun.length - confirmationFailures][0]
       const latestFailure = failureRun[0]
       const incidentResult = {
         ...result,
