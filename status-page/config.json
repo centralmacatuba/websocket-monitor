@@ -29,6 +29,34 @@
       "expectedIntervalMinutes": 5,
       "degradedLatencyMs": 2000,
       "intervalVariable": "EAGLERCRAFT_WISP_MONITOR_INTERVAL_MINUTES"
+    },
+    {
+      "id": "minecraft-paper",
+      "name": "Minecraft Java (Paper 1.21.x)",
+      "expectedIntervalMinutes": 5,
+      "degradedLatencyMs": 2000,
+      "intervalVariable": "MINECRAFT_PAPER_MONITOR_INTERVAL_MINUTES"
+    },
+    {
+      "id": "eaglerxpaper",
+      "name": "EaglerXPaper MOTD",
+      "expectedIntervalMinutes": 5,
+      "degradedLatencyMs": 2000,
+      "intervalVariable": "EAGLERXPAPER_MONITOR_INTERVAL_MINUTES"
+    },
+    {
+      "id": "mcraft-websocket-proxy-paper",
+      "name": "Mcraft WebSocket Proxy (Paper)",
+      "expectedIntervalMinutes": 5,
+      "degradedLatencyMs": 2000,
+      "intervalVariable": "MCRAFT_WEBSOCKET_PROXY_PAPER_INTERVAL_MINUTES"
+    },
+    {
+      "id": "mwc-proxy",
+      "name": "MWC Proxy (Minecraft-over-WebSocket)",
+      "expectedIntervalMinutes": 5,
+      "degradedLatencyMs": 2000,
+      "intervalVariable": "MWC_PROXY_MONITOR_INTERVAL_MINUTES"
     }
   ]
 }
