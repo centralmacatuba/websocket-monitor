@@ -99,7 +99,12 @@ test('records a durable success boundary when the daily history write failed', a
     { fetchImpl, now, historyWriteFailed: true },
   )
   assert.equal(calls.length, 4)
+  assert.equal(calls[2].options.method, 'POST')
+  assert.match(calls[2].url, /\/issues\/15\/comments$/)
   assert.match(calls[2].options.body, /websocket-monitor-recovery:v1:eaglercraft-wisp:1795780800000/)
+  assert.match(calls[3].url, /\/issues\/15\/comments\?/)
+  assert.ok(calls[3].options.method === undefined || calls[3].options.method === 'GET')
+  assert.equal(calls.filter((call) => call.options.method === 'POST' && call.url.endsWith('/issues/15/comments')).length, 1)
 })
 
 test('a durable recovery boundary prevents old failures from being counted again', async () => {
