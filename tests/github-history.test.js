@@ -91,13 +91,14 @@ test('records a durable success boundary when the daily history write failed', a
     { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
     { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
     { match: (url, options) => url.endsWith('/issues/15/comments') && options.method === 'POST', status: 201, body: { id: 102 } },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 102, user: { login: 'github-actions[bot]' }, body: `<!-- websocket-monitor-recovery:v1:eaglercraft-wisp:${now} -->` }] },
   ])
   await syncIncidents(
     [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: true, elapsedMs: 120 }],
     defaultEnv,
     { fetchImpl, now, historyWriteFailed: true },
   )
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 4)
   assert.match(calls[2].options.body, /websocket-monitor-recovery:v1:eaglercraft-wisp:1795780800000/)
 })
 
