@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - principal
+      - feat/coveralls-coverage
   pull_request:
 
 permissions:
