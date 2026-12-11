@@ -50,6 +50,7 @@ jobs:
         run: npx --yes c8@12.0.0 --reporter=lcov --reporter=text --all --include='src/**' --include='scripts/**' --include='status-page/assets/js/**' --include='status-page/sw.js' --exclude='**/*.test.js' sh -c 'pnpm test && RUN_PEERJS_INTEGRATION=1 pnpm test:peerjs-integration'
 
       - name: Upload coverage to Coveralls
+        if: always() && hashFiles('coverage/lcov.info') != ''
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
