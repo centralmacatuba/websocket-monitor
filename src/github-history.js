@@ -71,6 +71,19 @@ async function assignableIncidentAssignees(env, service, repository, token, fetc
   return checked.filter(Boolean)
 }
 
+// Parse `<!-- websocket-monitor-recovery:v1:<service>:<epoch-ms> -->` without
+// building a RegExp from the service id (ids are internal constants, but the
+// literal string match is equivalent and removes the non-literal-regexp sink).
+function parseRecoveryTimestamp(body, service) {
+  if (typeof body !== 'string') return null
+  const prefix = `<!-- websocket-monitor-recovery:v1:${service}:`
+  const start = body.indexOf(prefix)
+  if (start === -1) return null
+  const rest = body.slice(start + prefix.length)
+  const match = /^(\d+) -->/.exec(rest)
+  return match ? Number(match[1]) : null
+}
+
 async function readServiceSamples(service, metricsIssue, trustedAuthor, maintenances, token, fetchImpl, apiUrl, now, repository) {
   if (!metricsIssue) return []
   const comments = await githubRequestAllPages(
@@ -80,8 +93,8 @@ async function readServiceSamples(service, metricsIssue, trustedAuthor, maintena
   const samples = []
   for (const comment of comments) {
     if (comment.user?.login !== trustedAuthor) continue
-    const recovery = comment.body?.match(new RegExp(`<!-- websocket-monitor-recovery:v1:${service}:(\\d+) -->`))
-    if (recovery) samples.push([Number(recovery[1]), 1, null, null, 'recovery-boundary'])
+    const recoveryAt = parseRecoveryTimestamp(comment.body, service)
+    if (recoveryAt !== null) samples.push([recoveryAt, 1, null, null, 'recovery-boundary'])
     if (!comment.body?.includes(`websocket-monitor-series:v1:${service}:`)) continue
     const parsed = parseSeriesComment(comment.body)
     if (parsed?.service === service && Array.isArray(parsed.samples)) samples.push(...parsed.samples)
@@ -107,7 +120,10 @@ async function findMissedConfirmedIncident(result, metricsIssue, trustedAuthor, 
   let cursor = 0
   // Skip all successful samples after recovery. This keeps a confirmed but
   // unrecorded incident discoverable across multiple later healthy checks.
-  while (recent[cursor]?.[1] === 1) cursor += 1
+  for (const sample of recent) {
+    if (sample?.[1] !== 1) break
+    cursor += 1
+  }
   const failures = []
   for (const sample of recent.slice(cursor)) {
     if (sample[1] !== 0) break

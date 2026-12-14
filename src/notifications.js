@@ -30,11 +30,11 @@ function safeWebhookUrl(value) {
 
 /** Deliver an incident transition to the explicitly enabled external channels. */
 export function enabledNotificationDestinations(env = process.env) {
-  return [
-    ['discord', 'WS_NOTIFY_DISCORD_ENABLED'],
-    ['telegram', 'WS_NOTIFY_TELEGRAM_ENABLED'],
-    ['webhook', 'WS_NOTIFY_WEBHOOK_ENABLED'],
-  ].filter(([, key]) => enabled(env[key])).map(([destination]) => destination)
+  const destinations = []
+  if (enabled(env.WS_NOTIFY_DISCORD_ENABLED)) destinations.push('discord')
+  if (enabled(env.WS_NOTIFY_TELEGRAM_ENABLED)) destinations.push('telegram')
+  if (enabled(env.WS_NOTIFY_WEBHOOK_ENABLED)) destinations.push('webhook')
+  return destinations
 }
 
 /** Deliver an incident transition to the explicitly enabled external channels. */

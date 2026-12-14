@@ -130,6 +130,32 @@ test('a durable recovery boundary prevents old failures from being counted again
   assert.equal(calls.length, 3)
 })
 
+test('ignores malformed or other-service recovery markers when counting failures', async () => {
+  const now = Date.UTC(2026, 10, 27, 12)
+  const metricsIssue = { number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }
+  const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
+  const series = [marker, '', '```json', JSON.stringify({
+    version: 1, service: 'eaglercraft-wisp', date: '2026-11-27',
+    samples: [[now - 3000, 0, null, 8, 'connection_timeout'], [now - 2000, 0, null, 8, 'connection_timeout']],
+  }), '```'].join('\n')
+  const malformed = '<!-- websocket-monitor-recovery:v1:eaglercraft-wisp:not-a-timestamp -->'
+  const otherService = `<!-- websocket-monitor-recovery:v1:mcraft-p2p:${now - 1000} -->`
+  const { fetchImpl, calls } = mockFetch([
+    { match: (url) => url.includes('/issues?state=open'), status: 200, body: [] },
+    { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [metricsIssue] },
+    { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 103, body: malformed }, { id: 102, body: otherService }, { id: 101, body: series }] },
+    { match: (url, options) => url.endsWith('/issues') && options.method === 'POST', status: 201, body: { number: 99, html_url: 'https://github.com/owner/repo/issues/99' } },
+  ])
+  const result = await syncIncidents(
+    [{ service: 'eaglercraft-wisp', name: 'Wisp', ok: false, attempts: 8 }],
+    defaultEnv,
+    { fetchImpl, now },
+  )
+  assert.equal(result.events.length, 1)
+  assert.equal(result.events[0].type, 'incident.opened')
+  assert.equal(calls.length, 4)
+})
+
 test('does not open an incident for only one failed sample by default', async () => {
   const now = Date.UTC(2026, 10, 27, 12)
   const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-27 -->'
@@ -179,7 +205,7 @@ test('records first real protocol check in a new daily service series', async ()
 
 test('appends a check to an existing series comment without duplicating timestamps', async () => {
   const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-25 -->'
-  const body = [marker, '', '```json', JSON.stringify({ version: 1, service: 'eaglercraft-wisp', date: '2026-11-25', samples: [[1795608300000, 1, 18, 1]] }), '```'].join('\n')
+  const body = [marker, '', '```json', JSON.stringify({ version: 1, service: 'eaglercraft-wisp', date: '2026-11-25', samples: [[Date.UTC(2026, 10, 25, 12, 5), 1, 18, 1]] }), '```'].join('\n')
   const { fetchImpl, calls } = mockFetch([
     { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [{ number: 15, title: '[WebSocket Monitor][Metrics] Daily health history', state: 'open', user: { login: 'github-actions[bot]' } }] },
     { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 100, body }] },
@@ -271,7 +297,7 @@ test('does not suppress incidents for a maintenance window marked completed', as
 
 test('ignores history comments authored by users other than the trusted monitor identity', async () => {
   const marker = '<!-- websocket-monitor-series:v1:eaglercraft-wisp:2026-11-25 -->'
-  const body = [marker, '', '```json', JSON.stringify({ version: 1, service: 'eaglercraft-wisp', date: '2026-11-25', samples: [[1795608000000, 1, 18, 1]] }), '```'].join('\n')
+  const body = [marker, '', '```json', JSON.stringify({ version: 1, service: 'eaglercraft-wisp', date: '2026-11-25', samples: [[Date.UTC(2026, 10, 25, 12), 1, 18, 1]] }), '```'].join('\n')
   const { fetchImpl, calls } = mockFetch([
     { match: (url) => url.includes('/issues?state=all&sort=updated&direction=desc'), status: 200, body: [{ number: 15, title: METRICS_ISSUE_TITLE, state: 'open', user: { login: 'github-actions[bot]' } }] },
     { match: (url) => url.includes('/issues/15/comments?'), status: 200, body: [{ id: 100, body, user: { login: 'untrusted-user' } }] },
@@ -564,6 +590,6 @@ test('recreates and closes a confirmed incident missed before the next successfu
   assert.deepEqual(result.events.map((event) => event.type), ['incident.opened', 'incident.recovered'])
   assert.equal(result.events[0].timestamp, new Date(now - 300000).toISOString())
   const createdIssue = calls.find((call) => call.url.endsWith('/issues') && call.options.method === 'POST')
-  assert.match(createdIssue.options.body, new RegExp(new Date(now - 600000).toISOString()))
+  assert.ok(createdIssue.options.body.includes(new Date(now - 600000).toISOString()))
   assert.equal(calls.at(-1).options.method, 'PATCH')
 })

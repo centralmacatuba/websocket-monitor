@@ -14,7 +14,7 @@ export function createEaglerPingPacket() {
 
 function readAscii8(buffer, offset) {
   if (offset >= buffer.length) throw new Error('Truncated EaglerSPRelay pong')
-  const length = buffer[offset]
+  const length = buffer.readUInt8(offset)
   const start = offset + 1
   const end = start + length
   if (end > buffer.length) throw new Error('Truncated EaglerSPRelay pong string')
