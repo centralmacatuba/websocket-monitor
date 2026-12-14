@@ -8,7 +8,7 @@ import { checkWisp } from './probes/wisp.js'
 import { checkMinecraftPaper } from './probes/minecraft-java.js'
 import { checkEaglerXPaper } from './probes/eaglerxpaper.js'
 import { checkWebSocketProxyPaper } from './probes/websocket-proxy-paper.js'
-import { checkMwcProxy } from './probes/mwc-proxy.js'
+import { assertMwcProxyBaseUrl, checkMwcProxy } from './probes/mwc-proxy.js'
 import { publishGitHubHistory } from './github-history.js'
 
 const SERVICES = [
@@ -21,10 +21,11 @@ const SERVICES = [
     name: 'Minecraft Java (Paper 1.21.x)',
     enabledKey: 'MINECRAFT_PAPER_MONITOR_ENABLED',
     intervalKey: 'MINECRAFT_PAPER_MONITOR_INTERVAL_MINUTES',
-    resolveTarget: (env) => env.MINECRAFT_PAPER_HOST ? ({ host: env.MINECRAFT_PAPER_HOST, port: positiveInteger(env.MINECRAFT_PAPER_PORT, 25565), protocolVersion: positiveInteger(env.MINECRAFT_PAPER_PROTOCOL_VERSION, 767) }) : null,
+    resolveTarget: (env) => env.MINECRAFT_PAPER_HOST ? ({ host: env.MINECRAFT_PAPER_HOST, port: configuredPort(env.MINECRAFT_PAPER_PORT), protocolVersion: configuredInteger(env.MINECRAFT_PAPER_PROTOCOL_VERSION, 767) }) : null,
     resolveOptions: (env) => ({ expectedVersion: env.MINECRAFT_PAPER_EXPECTED_VERSION }),
     validateTarget: (target) => {
       if (typeof target.host !== 'string' || !target.host.trim() || /[\r\n\0]/.test(target.host)) throw new Error('Invalid Paper host')
+      if (!Number.isInteger(target.port) || target.port < 1 || target.port > 65535) throw new Error('Invalid Paper port')
     },
     probe: checkMinecraftPaper,
   },
@@ -47,7 +48,7 @@ const SERVICES = [
       normalizeWebSocketUrl(target)
       if (typeof env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST !== 'string' || !env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST.trim()) throw new Error('Paper proxy target host is required')
     },
-    resolveOptions: (env) => ({ targetHost: env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST, targetPort: positiveInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT, 25565), protocolVersion: positiveInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_PROTOCOL_VERSION, 767) }),
+    resolveOptions: (env) => ({ targetHost: env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST, targetPort: configuredPort(env.MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT), protocolVersion: configuredInteger(env.MCRAFT_WEBSOCKET_PROXY_PAPER_PROTOCOL_VERSION, 767) }),
   },
   {
     id: 'mwc-proxy',
@@ -56,18 +57,39 @@ const SERVICES = [
     enabledKey: 'MWC_PROXY_MONITOR_ENABLED',
     intervalKey: 'MWC_PROXY_MONITOR_INTERVAL_MINUTES',
     probe: checkMwcProxy,
+    // Each attempt creates a new MWC tunnel and the API has no release
+    // endpoint, so retries are capped like the EaglerCraft Relay profile.
+    maxAttempts: 3,
     validateTarget: (target, env) => {
-      const parsed = new URL(target)
-      if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.hash) throw new Error('Invalid MWC proxy URL')
+      assertMwcProxyBaseUrl(target)
       if (typeof env.MWC_PROXY_TARGET_HOST !== 'string' || !env.MWC_PROXY_TARGET_HOST.trim()) throw new Error('MWC target host is required')
     },
-    resolveOptions: (env) => ({ targetHost: env.MWC_PROXY_TARGET_HOST, targetPort: positiveInteger(env.MWC_PROXY_TARGET_PORT, 25565), urlRoot: env.MWC_PROXY_URL_ROOT || '/api/vm/net', protocolVersion: positiveInteger(env.MWC_PROXY_PROTOCOL_VERSION, 767) }),
+    resolveOptions: (env) => ({ targetHost: env.MWC_PROXY_TARGET_HOST, targetPort: configuredPort(env.MWC_PROXY_TARGET_PORT), urlRoot: env.MWC_PROXY_URL_ROOT || '/api/vm/net', protocolVersion: configuredInteger(env.MWC_PROXY_PROTOCOL_VERSION, 767) }),
   },
 ]
 
 export function positiveInteger(value, fallback) {
   const parsed = Number(value)
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+/**
+ * Like positiveInteger, but an explicitly configured invalid value is a
+ * configuration error instead of silently falling back: probing the default
+ * port/protocol when the operator configured something else could report a
+ * different server as healthy. Unset/blank still uses the fallback.
+ */
+export function configuredInteger(value, fallback, { max } = {}) {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback
+  const parsed = Number(value)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || (max !== undefined && parsed > max)) {
+    throw new Error('Invalid explicitly configured integer value')
+  }
+  return parsed
+}
+
+export function configuredPort(value, fallback = 25565) {
+  return configuredInteger(value, fallback, { max: 65535 })
 }
 
 export function parseBoolean(value, fallback) {
@@ -178,8 +200,16 @@ export async function runMonitor(env = process.env, options = {}) {
   const force = options.force ?? (!eventName || eventName === 'workflow_dispatch')
   const now = options.now ?? Date.now()
   const results = await Promise.all(SERVICES.map(async (service) => {
-    const url = service.resolveTarget ? service.resolveTarget(env) : env[service.urlKey]
-    const enabled = parseBoolean(env[service.enabledKey], Boolean(url))
+    let url
+    let targetConfigError = false
+    try {
+      url = service.resolveTarget ? service.resolveTarget(env) : env[service.urlKey]
+    } catch {
+      // e.g. an explicitly configured invalid Paper port: report
+      // misconfiguration instead of crashing or probing the default port.
+      targetConfigError = true
+    }
+    const enabled = parseBoolean(env[service.enabledKey], Boolean(url) || targetConfigError)
     if (!enabled) {
       safeLog(log, 'info', `[SKIP] ${service.name}: desativado.`)
       return { service: service.id, name: service.name, status: 'disabled' }
@@ -188,6 +218,11 @@ export async function runMonitor(env = process.env, options = {}) {
     const interval = positiveInteger(env[service.intervalKey], globalInterval)
     if (!force && !isIntervalDue(interval, now)) {
       return { service: service.id, name: service.name, status: 'not_due', intervalMinutes: interval }
+    }
+
+    if (targetConfigError) {
+      safeLog(log, 'error', `[CONFIG] ${service.name}: destino configurado inválido.`)
+      return { service: service.id, name: service.name, status: 'misconfigured', ok: false }
     }
 
     if (!url) {

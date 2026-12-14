@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classifyProbeError, isIntervalDue, parseBoolean, positiveInteger, runMonitor } from '../src/monitor.js'
+import { classifyProbeError, configuredInteger, configuredPort, isIntervalDue, parseBoolean, positiveInteger, runMonitor } from '../src/monitor.js'
 
 function createLog() {
   const entries = { info: [], warn: [], error: [] }
@@ -252,4 +252,46 @@ test('registers all four Minecraft server and WebSocket proxy probes with fixed 
   assert.equal(calls[3][1], 'https://mwc.example.test')
   assert.equal(calls[3][2].targetHost, 'paper.internal.test')
   assert.equal(calls[3][2].urlRoot, '/api/vm/net')
+})
+
+test('explicitly configured invalid ports are configuration errors, not defaults', async () => {
+  assert.equal(configuredPort(undefined), 25565)
+  assert.equal(configuredPort(''), 25565)
+  assert.equal(configuredPort('25566'), 25566)
+  assert.throws(() => configuredPort('0'))
+  assert.throws(() => configuredPort('not-a-port'))
+  assert.throws(() => configuredPort('65536'))
+  assert.equal(configuredInteger('', 767), 767)
+  assert.throws(() => configuredInteger('0', 767))
+
+  const { log, entries } = createLog()
+  let probeCalls = 0
+  const code = await runMonitor({
+    MINECRAFT_PAPER_HOST: 'paper.example.test',
+    MINECRAFT_PAPER_PORT: '70000',
+  }, {
+    log,
+    force: true,
+    probes: { 'minecraft-paper': async () => { probeCalls += 1; return { elapsedMs: 1 } } },
+  })
+  assert.equal(code, 1)
+  assert.equal(probeCalls, 0)
+  assert.equal(entries.error.some((message) => message.includes('[CONFIG]')), true)
+})
+
+test('invalid MWC target port and plain-http base URL are configuration errors', async () => {
+  for (const env of [
+    { MWC_PROXY_BASE_URL: 'https://mwc.example.test', MWC_PROXY_TARGET_HOST: 'paper.internal.test', MWC_PROXY_TARGET_PORT: '0' },
+    { MWC_PROXY_BASE_URL: 'http://mwc.example.test', MWC_PROXY_TARGET_HOST: 'paper.internal.test' },
+  ]) {
+    const { log } = createLog()
+    let probeCalls = 0
+    const code = await runMonitor(env, {
+      log,
+      force: true,
+      probes: { 'mwc-proxy': async () => { probeCalls += 1; return { elapsedMs: 1 } } },
+    })
+    assert.equal(code, 1)
+    assert.equal(probeCalls, 0)
+  }
 })

@@ -1,9 +1,65 @@
 import WebSocket from 'ws'
-import { createWebSocketDuplex, probeMinecraftStatusStream } from './minecraft-java.js'
+import { probeMinecraftOverWebSocket } from './minecraft-java.js'
+
+const MAX_JSON_RESPONSE_BYTES = 64 * 1024
 
 function validateTarget(host, port) {
   if (typeof host !== 'string' || !host.trim() || /[\r\n\0]/.test(host)) throw new Error('Invalid MWC target host')
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid MWC target port')
+}
+
+function isLoopbackHostname(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]'
+}
+
+/**
+ * The connect API issues a tunnel token that is then carried by the
+ * WebSocket, so the base URL must be encrypted (https:/wss:). Plain
+ * http:/ws: is accepted only for loopback, mirroring local test setups.
+ */
+export function assertMwcProxyBaseUrl(base) {
+  const parsed = base instanceof URL ? base : new URL(base)
+  const encrypted = parsed.protocol === 'https:' || parsed.protocol === 'wss:'
+  const loopbackPlain = (parsed.protocol === 'http:' || parsed.protocol === 'ws:') && isLoopbackHostname(parsed.hostname)
+  if ((!encrypted && !loopbackPlain) || !parsed.hostname || parsed.username || parsed.password || parsed.hash) {
+    throw new Error('Invalid MWC proxy base URL: https/wss is required outside loopback')
+  }
+  return parsed
+}
+
+/** Read a JSON response body with a hard size cap before parsing it. */
+async function readJsonLimited(response) {
+  const declaredLength = Number(response.headers?.get?.('content-length'))
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_RESPONSE_BYTES) {
+    throw new Error('MWC proxy response exceeded the size limit')
+  }
+  let text
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader()
+    const chunks = []
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > MAX_JSON_RESPONSE_BYTES) {
+        try { await reader.cancel() } catch {}
+        throw new Error('MWC proxy response exceeded the size limit')
+      }
+      chunks.push(Buffer.from(value))
+    }
+    text = Buffer.concat(chunks).toString('utf8')
+  } else {
+    text = await response.text()
+    if (Buffer.byteLength(text, 'utf8') > MAX_JSON_RESPONSE_BYTES) {
+      throw new Error('MWC proxy response exceeded the size limit')
+    }
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('MWC proxy response was not valid JSON')
+  }
 }
 
 /** Exercise MWC's connect API and carry a real Java SLP exchange through its tokenized WS tunnel. */
@@ -16,10 +72,7 @@ export async function checkMwcProxy(baseUrl, {
   fetchImpl = fetch,
   WebSocketClass = WebSocket,
 } = {}) {
-  const base = new URL(baseUrl)
-  if (!['http:', 'https:', 'ws:', 'wss:'].includes(base.protocol) || !base.hostname || base.username || base.password || base.hash) {
-    throw new Error('Invalid MWC proxy base URL')
-  }
+  const base = assertMwcProxyBaseUrl(baseUrl)
   validateTarget(targetHost, targetPort)
   if (typeof urlRoot !== 'string' || !urlRoot.startsWith('/') || urlRoot.includes('..') || urlRoot.includes('?') || urlRoot.includes('#')) {
     throw new Error('Invalid MWC proxy URL root')
@@ -34,11 +87,15 @@ export async function checkMwcProxy(baseUrl, {
 
   const infoResponse = await fetchImpl(httpBase, { method: 'GET', signal, headers: { Accept: 'application/json' } })
   if (!infoResponse.ok) throw new Error(`MWC proxy connect endpoint returned HTTP ${infoResponse.status}`)
-  const info = await infoResponse.json()
+  const info = await readJsonLimited(infoResponse)
   if (!info || typeof info.version !== 'string' || !info.capabilities || typeof info.capabilities !== 'object') {
     throw new Error('MWC proxy connect endpoint returned an invalid capability document')
   }
 
+  // Each attempt creates a fresh tunnel; the connect API exposes no release
+  // endpoint, so the monitor caps MWC retries and always terminates the
+  // socket. The MWC server remains responsible for expiring tunnels that
+  // were created but never attached or were disconnected.
   const createResponse = await fetchImpl(httpBase, {
     method: 'POST',
     signal,
@@ -46,7 +103,7 @@ export async function checkMwcProxy(baseUrl, {
     body: JSON.stringify({ host: targetHost, port: targetPort }),
   })
   if (!createResponse.ok) throw new Error(`MWC proxy tunnel creation returned HTTP ${createResponse.status}`)
-  const connection = await createResponse.json()
+  const connection = await readJsonLimited(createResponse)
   if (typeof connection?.token !== 'string' || !/^[a-f0-9]{64}$/i.test(connection.token)) {
     throw new Error('MWC proxy returned an invalid connection token')
   }
@@ -62,21 +119,12 @@ export async function checkMwcProxy(baseUrl, {
     followRedirects: false,
     maxPayload: 1024 * 1024,
   })
-  try {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('MWC WebSocket tunnel handshake timed out')), timeoutMs)
-      socket.once('open', () => { clearTimeout(timer); resolve() })
-      socket.once('error', () => { clearTimeout(timer); reject(new Error('MWC WebSocket tunnel connection failed')) })
-      socket.once('unexpected-response', (_request, response) => {
-        clearTimeout(timer)
-        response.resume()
-        reject(new Error(`MWC WebSocket tunnel rejected the handshake: HTTP ${response.statusCode ?? 'unknown'}`))
-      })
-    })
-    const stream = createWebSocketDuplex(socket)
-    const result = await probeMinecraftStatusStream(stream, { host: targetHost, port: targetPort, protocolVersion, timeoutMs })
-    return { ...result, proxyVersion: info.version, elapsedMs: Date.now() - startedAt }
-  } finally {
-    if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.terminate()
-  }
+  const result = await probeMinecraftOverWebSocket(socket, {
+    host: targetHost,
+    port: targetPort,
+    protocolVersion,
+    timeoutMs,
+    label: 'MWC WebSocket tunnel',
+  })
+  return { ...result, proxyVersion: info.version, elapsedMs: Date.now() - startedAt }
 }

@@ -76,6 +76,10 @@ export function probeMinecraftStatusStream(stream, {
       settled = true
       clearTimeout(timer)
       stream.off('data', onData)
+      // Keep a permanent error sink: a tunnel socket can still emit an error
+      // while closing after a successful exchange, and an unhandled stream
+      // 'error' would crash the whole monitor process.
+      stream.on('error', () => {})
       stream.off('error', onError)
       stream.off('close', onClose)
       if (error) {
@@ -113,7 +117,14 @@ export function probeMinecraftStatusStream(stream, {
           } catch {
             return finish(new Error('Minecraft status response was not valid JSON'))
           }
-          if (!statusResponse || typeof statusResponse !== 'object' || !statusResponse.version || !statusResponse.players) {
+          const { version, players } = statusResponse ?? {}
+          if (!statusResponse || typeof statusResponse !== 'object' || Array.isArray(statusResponse)
+            || !version || typeof version !== 'object' || Array.isArray(version)
+            || typeof version.name !== 'string' || !version.name.trim()
+            || !Number.isInteger(version.protocol) || version.protocol < 0
+            || !players || typeof players !== 'object' || Array.isArray(players)
+            || !Number.isInteger(players.online) || players.online < 0
+            || !Number.isInteger(players.max) || players.max < 0) {
             return finish(new Error('Minecraft status response is missing required fields'))
           }
           state = 'pong'
@@ -158,10 +169,18 @@ export function createWebSocketDuplex(socket) {
     },
     final(callback) {
       try { socket.close(1000, 'Monitor probe complete') } catch {}
+      // A peer that never acknowledges the close frame must not keep the
+      // process alive until the WebSocket close timeout.
+      const timer = setTimeout(() => {
+        if (socket.readyState !== 3) {
+          try { socket.terminate() } catch {}
+        }
+      }, 1000)
+      timer.unref?.()
       callback()
     },
     destroy(error, callback) {
-      if (socket.readyState === 1 || socket.readyState === 0) {
+      if (socket.readyState !== 3) {
         try { socket.terminate() } catch {}
       }
       callback(error)
@@ -176,7 +195,54 @@ export function createWebSocketDuplex(socket) {
   })
   socket.once('close', () => stream.push(null))
   socket.once('error', (error) => stream.destroy(error))
+  // Permanent sink so a late tunnel error after the probe settled cannot
+  // surface as an unhandled stream 'error' and crash the monitor.
+  stream.on('error', () => {})
   return stream
+}
+
+/**
+ * Shared lifecycle for the WebSocket-tunnel probes: wait for the handshake,
+ * carry one SLP exchange through the tunnel and always release the socket,
+ * including sockets stuck in CLOSING with an unresponsive peer.
+ */
+export async function probeMinecraftOverWebSocket(socket, {
+  host,
+  port = 25565,
+  protocolVersion = 767,
+  timeoutMs = 10_000,
+  label = 'WebSocket tunnel',
+} = {}) {
+  try {
+    await new Promise((resolve, reject) => {
+      if (socket.readyState === 1) {
+        resolve()
+        return
+      }
+      const timer = setTimeout(() => reject(new Error(`${label} handshake timed out`)), timeoutMs)
+      socket.once('open', () => { clearTimeout(timer); resolve() })
+      socket.once('error', () => { clearTimeout(timer); reject(new Error(`${label} connection failed`)) })
+      socket.once('unexpected-response', (_request, response) => {
+        clearTimeout(timer)
+        response.resume()
+        reject(new Error(`${label} rejected the handshake: HTTP ${response.statusCode ?? 'unknown'}`))
+      })
+    })
+    const stream = createWebSocketDuplex(socket)
+    return await probeMinecraftStatusStream(stream, { host, port, protocolVersion, timeoutMs })
+  } finally {
+    if (socket.readyState === 2) {
+      // CLOSING: give the peer a short bounded grace period to acknowledge
+      // the close frame, then terminate so shutdown cannot stall.
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 250)
+        socket.once('close', () => { clearTimeout(timer); resolve() })
+      })
+    }
+    if (socket.readyState !== 3) {
+      try { socket.terminate() } catch {}
+    }
+  }
 }
 
 
@@ -186,6 +252,8 @@ export async function checkMinecraftPaper(target, { timeoutMs = 10_000, expected
     || !Number.isInteger(target.port) || target.port < 1 || target.port > 65535) {
     throw new Error('Invalid Paper server target')
   }
+  // Latency includes TCP connection establishment, not only the SLP exchange.
+  const startedAt = Date.now()
   const socket = connectImpl({ host: target.host, port: target.port })
   try {
     await new Promise((resolve, reject) => {
@@ -202,7 +270,7 @@ export async function checkMinecraftPaper(target, { timeoutMs = 10_000, expected
     if (expectedVersion && !result.version?.includes(expectedVersion)) {
       throw new Error('Minecraft server version does not match the configured expectation')
     }
-    return result
+    return { ...result, elapsedMs: Date.now() - startedAt }
   } finally {
     if (!socket.destroyed) socket.destroy()
   }

@@ -4,7 +4,8 @@ import { createServer as createHttpServer } from 'node:http'
 import net from 'node:net'
 import { WebSocketServer } from 'ws'
 import { test } from 'node:test'
-import { checkMinecraftPaper, probeMinecraftStatusStream } from '../src/probes/minecraft-java.js'
+import { EventEmitter } from 'node:events'
+import { checkMinecraftPaper, probeMinecraftOverWebSocket, probeMinecraftStatusStream } from '../src/probes/minecraft-java.js'
 import { checkEaglerXPaper } from '../src/probes/eaglerxpaper.js'
 import { checkWebSocketProxyPaper } from '../src/probes/websocket-proxy-paper.js'
 import { checkMwcProxy } from '../src/probes/mwc-proxy.js'
@@ -38,16 +39,16 @@ function frame(payload) {
   return Buffer.concat([varInt(payload.length), payload])
 }
 
-function statusPacket() {
-  const json = Buffer.from(JSON.stringify({
-    version: { name: 'Paper 1.21.1', protocol: 767 },
-    players: { online: 2, max: 20, sample: [] },
-    description: { text: 'Local Paper test' },
-  }))
+function statusPacket(payload = {
+  version: { name: 'Paper 1.21.1', protocol: 767 },
+  players: { online: 2, max: 20, sample: [] },
+  description: { text: 'Local Paper test' },
+}) {
+  const json = Buffer.from(JSON.stringify(payload))
   return frame(Buffer.concat([varInt(0), varInt(json.length), json]))
 }
 
-function makeMinecraftStream({ omitStatus = false, wrongPong = false } = {}) {
+function makeMinecraftStream({ omitStatus = false, wrongPong = false, statusPayload } = {}) {
   return new class extends Duplex {
     constructor() {
       super()
@@ -65,7 +66,7 @@ function makeMinecraftStream({ omitStatus = false, wrongPong = false } = {}) {
           const id = readVarInt(packet)
           const payload = packet.subarray(id.bytes)
           if (id.value === 0 && payload.length === 0 && !omitStatus) {
-            queueMicrotask(() => this.push(statusPacket()))
+            queueMicrotask(() => this.push(statusPacket(statusPayload)))
           } else if (id.value === 1 && payload.length === 8) {
             const pong = Buffer.from(payload)
             if (wrongPong) pong[0] ^= 0xff
@@ -154,7 +155,7 @@ test('EaglerXPaper validates its read-only MOTD query response', async () => {
   wss.on('connection', (socket) => {
     socket.once('message', (message) => {
       assert.equal(message.toString(), 'accept:motd.noicon')
-      socket.send(JSON.stringify({ motd: ['EaglerXPaper test'], online: 2, max: 20, players: [] }))
+      socket.send(JSON.stringify({ type: 'motd', data: { motd: ['EaglerXPaper test'], online: 2, max: 20, players: [] } }))
     })
   })
   const address = await startServer(server)
@@ -249,4 +250,63 @@ test('MWC proxy creates a fixed-target token and validates Minecraft over its WS
     await closeServer(httpServer)
     await closeServer(backend)
   }
+})
+
+test('Minecraft SLP rejects malformed version/players field types', async () => {
+  await assert.rejects(probeMinecraftStatusStream(makeMinecraftStream({
+    statusPayload: { version: { name: 121, protocol: '767' }, players: { online: '2', max: 20 } },
+  }), { host: 'paper.example.test', timeoutMs: 100 }), /missing required fields/)
+  await assert.rejects(probeMinecraftStatusStream(makeMinecraftStream({
+    statusPayload: { version: { name: 'Paper', protocol: 767 }, players: { online: -1, max: 20 } },
+  }), { host: 'paper.example.test', timeoutMs: 100 }), /missing required fields/)
+})
+
+test('late tunnel stream errors after a successful SLP do not crash the monitor', async () => {
+  const stream = makeMinecraftStream()
+  const result = await probeMinecraftStatusStream(stream, { host: 'paper.example.test', timeoutMs: 1000 })
+  assert.equal(result.protocol, true)
+  assert.doesNotThrow(() => stream.emit('error', new Error('late tunnel failure')))
+})
+
+test('Paper latency includes TCP connection establishment', async () => {
+  const stream = makeMinecraftStream()
+  const connectImpl = () => {
+    setTimeout(() => stream.emit('connect'), 40)
+    return stream
+  }
+  const result = await checkMinecraftPaper({ host: '127.0.0.1', port: 25565, protocolVersion: 767 }, { connectImpl })
+  assert.equal(result.protocol, true)
+  assert.ok(result.elapsedMs >= 35, `elapsedMs=${result.elapsedMs} should include connect time`)
+})
+
+test('WebSocket tunnel probe terminates sockets stuck in CLOSING', async () => {
+  const backend = makeMinecraftStream()
+  const socket = new EventEmitter()
+  socket.readyState = 1
+  socket.terminated = false
+  socket.send = (chunk, _options, callback) => { backend.write(chunk); callback() }
+  socket.close = () => { socket.readyState = 2 }
+  socket.terminate = () => { socket.readyState = 3; socket.terminated = true }
+  backend.on('data', (chunk) => socket.emit('message', chunk, true))
+  const result = await probeMinecraftOverWebSocket(socket, { host: 'paper.example.test', timeoutMs: 1000 })
+  assert.equal(result.protocol, true)
+  assert.equal(socket.terminated, true)
+})
+
+test('MWC proxy requires https/wss outside loopback before issuing tokens', async () => {
+  await assert.rejects(checkMwcProxy('http://mwc.example.test', {
+    targetHost: 'paper.internal.test',
+    fetchImpl: async () => { throw new Error('fetch must not run') },
+  }), /https\/wss is required/)
+})
+
+test('MWC proxy rejects oversized JSON responses before parsing', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({
+    version: 'x'.repeat(70 * 1024),
+    capabilities: {},
+  }), { status: 200, headers: { 'content-type': 'application/json' } })
+  await assert.rejects(checkMwcProxy('https://mwc.example.test', {
+    targetHost: 'paper.internal.test',
+    fetchImpl,
+  }), /exceeded the size limit/)
 })
