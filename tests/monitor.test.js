@@ -166,6 +166,7 @@ test('classifies protocol failures without exposing raw exception messages', () 
   assert.equal(classifyProbeError(Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' })), 'connection_timeout')
   assert.equal(classifyProbeError(Object.assign(new Error('WebSocket negotiation timeout'), { code: 'WS_TIMEOUT' })), 'negotiation_timeout')
   assert.equal(classifyProbeError(new Error('EaglerSPRelay protocol timed out')), 'protocol_timeout')
+  assert.equal(classifyProbeError(new Error('EaglerXPaper protocol timed out while waiting for MOTD')), 'protocol_timeout')
   assert.equal(classifyProbeError(new Error('getaddrinfo ENOTFOUND relay.example.test')), 'dns_resolution_failed')
   assert.equal(classifyProbeError(new Error('unclassified failure')), 'probe_failed')
 })
@@ -216,4 +217,39 @@ test('fails a scheduled monitor run when every service is disabled by configurat
   const { log } = createLog()
   const code = await runMonitor({ WS_MONITOR_REQUIRE_ENABLED_SERVICE: 'true' }, { log })
   assert.equal(code, 1)
+})
+
+
+test('registers all four Minecraft server and WebSocket proxy probes with fixed targets', async () => {
+  const { log } = createLog()
+  const calls = []
+  const env = {
+    MINECRAFT_PAPER_HOST: 'paper.example.test',
+    EAGLERXPAPER_WS_URL: 'wss://eagler.example.test/',
+    MCRAFT_WEBSOCKET_PROXY_PAPER_WS_URL: 'wss://paper-ws.example.test:8080/',
+    MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST: 'paper.internal.test',
+    MWC_PROXY_BASE_URL: 'https://mwc.example.test',
+    MWC_PROXY_TARGET_HOST: 'paper.internal.test',
+  }
+  const probes = {
+    'minecraft-paper': async (target) => { calls.push(['minecraft-paper', target]); return { elapsedMs: 1 } },
+    eaglerxpaper: async (target) => { calls.push(['eaglerxpaper', target]); return { elapsedMs: 1 } },
+    'mcraft-websocket-proxy-paper': async (target, options) => { calls.push(['mcraft-websocket-proxy-paper', target, options]); return { elapsedMs: 1 } },
+    'mwc-proxy': async (target, options) => { calls.push(['mwc-proxy', target, options]); return { elapsedMs: 1 } },
+  }
+  const code = await runMonitor(env, { log, force: true, maxAttempts: 1, probes })
+  assert.equal(code, 0)
+  assert.deepEqual(calls.map(([id]) => id), [
+    'minecraft-paper',
+    'eaglerxpaper',
+    'mcraft-websocket-proxy-paper',
+    'mwc-proxy',
+  ])
+  assert.deepEqual(calls[0][1], { host: 'paper.example.test', port: 25565, protocolVersion: 767 })
+  assert.equal(calls[1][1], 'wss://eagler.example.test/')
+  assert.equal(calls[2][2].targetHost, 'paper.internal.test')
+  assert.equal(calls[2][2].targetPort, 25565)
+  assert.equal(calls[3][1], 'https://mwc.example.test')
+  assert.equal(calls[3][2].targetHost, 'paper.internal.test')
+  assert.equal(calls[3][2].urlRoot, '/api/vm/net')
 })

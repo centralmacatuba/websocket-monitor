@@ -240,3 +240,17 @@ A instalação depende de HTTPS e dos critérios do navegador. No domínio custo
 ## Escopo de verificações regionais
 
 O monitor continua executando as probes reais de protocolo a partir do runner do GitHub Actions. Uma futura verificação distribuída pode complementar isso com testes de DNS/TCP/latência a partir de outras regiões, mas esses resultados devem aparecer como diagnóstico de conectividade separado: não serão contabilizados como uptime de protocolo nem substituirão as probes Trystero, PeerJS, EaglerSPRelay ou Wisp.
+
+
+## Minecraft Java, EaglerXPaper e túneis WebSocket
+
+A partir da branch de monitoramento estendida, quatro probes independentes complementam Trystero, EaglerSPRelay, PeerJS e Wisp:
+
+- **Paper 1.21.x:** Java Server List Ping (handshake, Status Request/Response e Ping/Pong correspondente) por TCP. Não autentica, não entra no servidor e não ocupa slot. Configure `MINECRAFT_PAPER_HOST`, `MINECRAFT_PAPER_PORT` e `MINECRAFT_PAPER_PROTOCOL_VERSION`; `MINECRAFT_PAPER_EXPECTED_VERSION` é opcional para validar a versão anunciada. O padrão de protocolo `767` corresponde ao Java 1.21/1.21.1; ajuste para a versão efetiva do servidor.
+- **EaglerXPaper:** consulta somente o MOTD com `accept:motd.noicon` e valida a resposta JSON. Configure `EAGLERXPAPER_WS_URL`; a opção MOTD do EaglerXPaper precisa estar habilitada no servidor.
+- **WebSocket Proxy Paper:** abre o WebSocket do plugin `zardoy/websocket-proxy-paper-plugin` e executa um SLP real através do túnel binário até o Paper. Configure `MCRAFT_WEBSOCKET_PROXY_PAPER_WS_URL`, `MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST` e `MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT` com o destino efetivo configurado no plugin.
+- **MWC Proxy:** consulta `GET /api/vm/net/connect`, cria um túnel com `POST /api/vm/net/connect` para um destino fixo e executa o mesmo SLP pelo `/socket?token=...`. Configure `MWC_PROXY_BASE_URL`, `MWC_PROXY_TARGET_HOST`, `MWC_PROXY_TARGET_PORT` e, se necessário, `MWC_PROXY_URL_ROOT`. A allowlist `options.to` do MWC precisa permitir exatamente esse destino.
+
+As novas sondas são opt-in: deixe o toggle vazio para ativar pela presença da configuração, ou use `true`/`false` explicitamente. Os intervalos individuais herdam `WS_MONITOR_INTERVAL_MINUTES` e respeitam a cadência mínima de cinco minutos do GitHub Actions.
+
+O SLP e a consulta MOTD são operações de leitura. Nenhuma das quatro sondas realiza login Minecraft, cria jogador, envia tráfego de jogo ou registra nomes/UUIDs da lista de jogadores. Para o Paper, mantenha `enable-status=true` em `server.properties`: se o SLP não responder, o resultado significa que o status não pôde ser verificado (por exemplo, status desabilitado ou rede indisponível), não uma prova isolada de que o processo Java parou. A resposta SLP é reduzida a versão, protocolo, contagem online/máxima e latência; os dados de amostra de jogadores não são persistidos nem enviados ao histórico.

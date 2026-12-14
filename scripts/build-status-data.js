@@ -92,6 +92,10 @@ const enabledSettings = {
   'eaglercraft-relay': ['EAGLERCRAFT_RELAY_MONITOR_ENABLED', 'EAGLERCRAFT_RELAY_URL_CONFIGURED'],
   'mcraft-p2p-peerjs': ['MCRAFT_P2P_PEERJS_MONITOR_ENABLED', 'MCRAFT_P2P_PEERJS_URL_CONFIGURED'],
   'eaglercraft-wisp': ['EAGLERCRAFT_WISP_MONITOR_ENABLED', 'EAGLERCRAFT_WISP_URL_CONFIGURED'],
+  'minecraft-paper': ['MINECRAFT_PAPER_MONITOR_ENABLED', 'MINECRAFT_PAPER_TARGET_CONFIGURED'],
+  'eaglerxpaper': ['EAGLERXPAPER_MONITOR_ENABLED', 'EAGLERXPAPER_URL_CONFIGURED'],
+  'mcraft-websocket-proxy-paper': ['MCRAFT_WEBSOCKET_PROXY_PAPER_MONITOR_ENABLED', 'MCRAFT_WEBSOCKET_PROXY_PAPER_URL_CONFIGURED'],
+  'mwc-proxy': ['MWC_PROXY_MONITOR_ENABLED', 'MWC_PROXY_URL_CONFIGURED'],
 }
 const parseToggle = (value, fallback) => {
   if (typeof value !== 'string' || value.trim() === '') return fallback
