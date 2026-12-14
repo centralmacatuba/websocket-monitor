@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@mercuryworkshop/wisp-js':
-        specifier: 0.5.3
-        version: 0.5.3
+        specifier: 0.5.4
+        version: 0.5.4
       '@trystero-p2p/ws-relay':
         specifier: 0.26.0
         version: 0.26.0(bufferutil@4.2.0)
@@ -29,8 +29,8 @@ packages:
   '@leichtgewicht/ip-codec@2.0.5':
     resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
 
-  '@mercuryworkshop/wisp-js@0.5.3':
-    resolution: {integrity: sha512-kEvnBt57x0g39HPatsYWXXboDYx79/eQxuGD2Ym9c5+LFGbKZa2Hbv6neBhwhlS23u73Y6ZTFqb2VVJNUoejGg==}
+  '@mercuryworkshop/wisp-js@0.5.4':
+    resolution: {integrity: sha512-3pBWmg2L0oMXlwPXZOwzXWhYZjwLo+TOPL8Prv50n5fqdSFQOjWvYCapIInXSjZkJc6L6eO9/PJYMFe1DmwNfg==}
     hasBin: true
 
   '@msgpack/msgpack@2.8.0':
@@ -135,7 +135,7 @@ snapshots:
 
   '@leichtgewicht/ip-codec@2.0.5': {}
 
-  '@mercuryworkshop/wisp-js@0.5.3':
+  '@mercuryworkshop/wisp-js@0.5.4':
     dependencies:
       bufferutil: 4.2.0
       commander: 15.1.0
