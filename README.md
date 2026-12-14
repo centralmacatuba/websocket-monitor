@@ -1,6 +1,8 @@
 # Central Macatuba — WebSocket Monitor
 
-Monitor externo de disponibilidade e integridade funcional dos relays da Central Macatuba, executado pelo GitHub Actions.
+Monitor externo de disponibilidade e integridade funcional dos relays e servidores Minecraft da Central Macatuba, executado pelo GitHub Actions.
+
+> **Estado de ativação:** o job agendado (`*/5 * * * *`) só executa na branch `principal` (`if: github.ref == 'refs/heads/principal'`). Enquanto este código não estiver na `principal`, o monitor **não** está rodando agendado e a Status Page ainda não foi publicada; o merge é o que liga o cron e a publicação a cada ciclo.
 
 ## Serviços monitorados
 
@@ -10,10 +12,14 @@ Monitor externo de disponibilidade e integridade funcional dos relays da Central
 | EaglerCraft Relay | EaglerSPRelay v1 | Envia o `RelayPacket00Handshake` completo (tipo 0x03, versão 1 e `connectionCode` nulo codificado como ASCII8 de tamanho zero) e valida o PKT 0x69 com campos ASCII8. |
 | Mcraft P2P (PeerJS legado) | `peerjs` + `werift` | Dois peers efêmeros registram-se, abrem DataChannel raw e trocam payload binário/ACK. |
 | EaglerCraft Wisp | `@mercuryworkshop/wisp-js` 0.5.3 | Negocia Wisp v2 pelo cliente oficial e valida a versão negociada. |
+| Minecraft Java (Paper 1.21.x) | Server List Ping (SLP) por TCP | Handshake, Status Request/Response validado por tipos e Ping/Pong correspondente, sem login. A latência inclui o estabelecimento da conexão TCP. |
+| EaglerXPaper MOTD | WebSocket `accept:motd.noicon` | Valida o envelope `data` da resposta MOTD (linhas, online/máximo), sem criar sessão de jogador. |
+| Mcraft WebSocket Proxy (Paper) | Túnel WebSocket binário | Executa um SLP real através do túnel até o Paper configurado. |
+| MWC Proxy | API de conexão + túnel WebSocket com token | Cria túnel para destino fixo e executa o mesmo SLP pelo WebSocket. |
 
 Cada serviço é independente. Uma falha, desativação ou ausência de configuração de um serviço não interrompe os demais. Os resultados distinguem serviços desativados, fora do horário de verificação, mal configurados e com falha.
 
-Trystero e PeerJS usam dois participantes de teste efêmeros. A comunicação WebRTC é feita diretamente entre os processos do runner; não é usado TURN nem tráfego de jogo. A verificação Wisp confirma a negociação v2; um teste de stream TCP não é executado porque não há destino de echo de teste configurado. O EaglerSPRelay recebe somente um ping de protocolo v1; o campo `connectionCode` é nulo (ASCII8 de tamanho zero), sem criar Shared World ou código de sessão. O handshake e o pong usam strings ASCII8 de comprimento em um byte, conforme `RelayPacket00Handshake` e `RelayPacket69Pong`.
+Limites honestos das verificações: Trystero e PeerJS usam dois participantes de teste efêmeros no mesmo runner (validam sinalização e troca de dados, não NAT/TURN de um usuário real); o Wisp confirma apenas a negociação v2, sem abrir stream TCP; o EaglerSPRelay recebe somente um ping de protocolo; o SLP/MOTD confirma que o status responde, não que um jogador consegue entrar. Trystero e PeerJS usam dois participantes de teste efêmeros. A comunicação WebRTC é feita diretamente entre os processos do runner; não é usado TURN nem tráfego de jogo. A verificação Wisp confirma a negociação v2; um teste de stream TCP não é executado porque não há destino de echo de teste configurado. O EaglerSPRelay recebe somente um ping de protocolo v1; o campo `connectionCode` é nulo (ASCII8 de tamanho zero), sem criar Shared World ou código de sessão. O handshake e o pong usam strings ASCII8 de comprimento em um byte, conforme `RelayPacket00Handshake` e `RelayPacket69Pong`.
 
 ## Configuração do GitHub
 
@@ -34,10 +40,14 @@ Configure os toggles e intervalos em **Settings → Secrets and variables → Ac
 | EaglerCraft Relay | `EAGLERCRAFT_RELAY_MONITOR_ENABLED` | `EAGLERCRAFT_RELAY_MONITOR_INTERVAL_MINUTES` | `EAGLERCRAFT_RELAY_WS_URL` |
 | PeerJS | `MCRAFT_P2P_PEERJS_MONITOR_ENABLED` | `MCRAFT_P2P_PEERJS_MONITOR_INTERVAL_MINUTES` | `MCRAFT_P2P_PEERJS_WS_URL` |
 | Wisp | `EAGLERCRAFT_WISP_MONITOR_ENABLED` | `EAGLERCRAFT_WISP_MONITOR_INTERVAL_MINUTES` | `EAGLERCRAFT_WISP_WS_URL` |
+| Paper (SLP) | `MINECRAFT_PAPER_MONITOR_ENABLED` | `MINECRAFT_PAPER_MONITOR_INTERVAL_MINUTES` | — (host/porta/protocolo são Variables: `MINECRAFT_PAPER_HOST`, `MINECRAFT_PAPER_PORT`, `MINECRAFT_PAPER_PROTOCOL_VERSION`, `MINECRAFT_PAPER_EXPECTED_VERSION`) |
+| EaglerXPaper | `EAGLERXPAPER_MONITOR_ENABLED` | `EAGLERXPAPER_MONITOR_INTERVAL_MINUTES` | `EAGLERXPAPER_WS_URL` |
+| WebSocket Proxy Paper | `MCRAFT_WEBSOCKET_PROXY_PAPER_MONITOR_ENABLED` | `MCRAFT_WEBSOCKET_PROXY_PAPER_INTERVAL_MINUTES` | `MCRAFT_WEBSOCKET_PROXY_PAPER_WS_URL` (+ Variables `MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST`, `MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT`, `MCRAFT_WEBSOCKET_PROXY_PAPER_PROTOCOL_VERSION`) |
+| MWC Proxy | `MWC_PROXY_MONITOR_ENABLED` | `MWC_PROXY_MONITOR_INTERVAL_MINUTES` | — (Variables `MWC_PROXY_BASE_URL`, `MWC_PROXY_URL_ROOT`, `MWC_PROXY_TARGET_HOST`, `MWC_PROXY_TARGET_PORT`, `MWC_PROXY_PROTOCOL_VERSION`) |
 
 Para PeerJS, o caminho da URL em `MCRAFT_P2P_PEERJS_WS_URL` é usado como `path` do cliente. Uma URL sem caminho (ou com apenas `/`) usa a raiz do PeerServer, que é o padrão do PeerJS; informe um caminho explícito quando o servidor estiver publicado sob um prefixo.
 
-São 14 configurações: 2 globais e 3 para cada um dos 4 serviços. Se um toggle individual não for definido, o serviço é habilitado automaticamente quando seu secret de URL existe; sem URL, ele fica desabilitado por padrão. Se o toggle for explicitamente `true` sem URL, a execução reporta erro de configuração. Se o intervalo individual estiver vazio ou inválido, será herdado o intervalo global.
+São **37 Actions Variables e 10 Actions Secrets** referenciados pelo workflow do monitor: 2 variáveis globais; toggle+intervalo de cada um dos 8 serviços; destino/protocolo dos probes Minecraft; `WS_INCIDENT_CONFIRMATION_FAILURES` e `WS_MONITOR_ASSIGNEES_JSON`; e as notificações externas (5 variáveis e 4 secrets). Os secrets são as URLs de Trystero, EaglerCraft Relay, PeerJS, Wisp, EaglerXPaper e WebSocket Proxy Paper, mais as credenciais de notificação. Se um toggle individual não for definido, o serviço é habilitado automaticamente quando seu destino está configurado (secret de URL, host do Paper ou URL base do MWC); sem destino, ele fica desabilitado por padrão. Se o toggle for explicitamente `true` sem destino, a execução reporta erro de configuração. Se o intervalo individual estiver vazio ou inválido, será herdado o intervalo global. Já portas e versões de protocolo configuradas explicitamente com valor inválido (zero, não numérico ou porta acima de 65535) são erro de configuração — o monitor não substitui silenciosamente pelo padrão, para não sondar outro servidor. Sem nenhum serviço habilitado, o workflow falha por desenho (`WS_MONITOR_REQUIRE_ENABLED_SERVICE=true`, fixo no workflow).
 
 Os intervalos são em minutos inteiros positivos. O workflow agenda um tick a cada cinco minutos (menor intervalo suportado pelo agendador do GitHub). Para tolerar atrasos do agendador, o monitor aceita a execução durante os primeiros cinco minutos após cada limite de intervalo; não depende do início exato no minuto do cron. Intervalos menores que cinco minutos são arredondados para cinco; os demais são arredondados para o próximo múltiplo de cinco. A agenda do GitHub Actions é best-effort e não garante precisão temporal. A execução manual força todos os serviços habilitados, ignorando os intervalos.
 
@@ -52,6 +62,9 @@ Exemplos:
 - Trystero e EaglerCraft Relay: URL WebSocket completa (`wss://...`).
 - PeerJS: URL base HTTP(S) ou WS(S) do servidor PeerJS, incluindo o caminho configurado (normalmente `/peerjs`). O parâmetro `key` pode ser incluído na URL se o servidor usar uma chave diferente da padrão.
 - Wisp: URL WebSocket completa incluindo o caminho Wisp configurado (por exemplo, `wss://host/caminho/`).
+- Paper: `MINECRAFT_PAPER_HOST` (Variable) e, opcionalmente, porta/protocolo/versão esperada.
+- EaglerXPaper e WebSocket Proxy Paper: URL WebSocket completa em secret; o proxy também exige host/porta de destino em Variables.
+- MWC Proxy: `MWC_PROXY_BASE_URL` precisa ser `https://` ou `wss://` (o token do túnel trafega nessa conexão); `http://`/`ws://` só é aceito em loopback, para testes locais.
 
 Não inclua credenciais ou tokens nas URLs. Os logs não imprimem endpoints, payloads, IDs temporários ou mensagens recebidas.
 
@@ -125,7 +138,7 @@ Edite `status-page/maintenance.json` na branch `principal`:
 }
 ```
 
-Use `service: "all"` para todos os relays ou um ID específico: `mcraft-p2p`, `eaglercraft-relay`, `mcraft-p2p-peerjs` ou `eaglercraft-wisp`. Os horários são ISO 8601 em UTC. A manutenção é exibida enquanto não tiver terminado; durante a janela, falhas previstas não abrem novos incidentes. Os probes continuam executando e registrando amostras para diagnóstico.
+Use `service: "all"` para todos os serviços ou um ID específico: `mcraft-p2p`, `eaglercraft-relay`, `mcraft-p2p-peerjs`, `eaglercraft-wisp`, `minecraft-paper`, `eaglerxpaper`, `mcraft-websocket-proxy-paper` ou `mwc-proxy`. Os horários são ISO 8601 em UTC. A manutenção é exibida enquanto não tiver terminado; durante a janela, falhas previstas não abrem novos incidentes. Os probes continuam executando e registrando amostras para diagnóstico.
 
 ### Distintivos
 
@@ -136,6 +149,10 @@ O workflow gera SVGs atualizados para o status geral e para cada serviço:
 - `/badges/eaglercraft-relay.svg`
 - `/badges/mcraft-p2p-peerjs.svg`
 - `/badges/eaglercraft-wisp.svg`
+- `/badges/minecraft-paper.svg`
+- `/badges/eaglerxpaper.svg`
+- `/badges/mcraft-websocket-proxy-paper.svg`
+- `/badges/mwc-proxy.svg`
 
 A página mostra os distintivos e o snippet Markdown correspondente para inclusão em READMEs e documentações.
 
@@ -152,7 +169,7 @@ O deploy exige as permissões `pages: write` e `id-token: write`, concedidas som
 
 ## Execução automática e Render Free
 
-O workflow roda a cada cinco minutos (menor cadência suportada pelo agendador do GitHub Actions); o processo só abre conexões quando o intervalo de cada serviço vence. O padrão permanece cinco minutos. Cada ciclo usa até oito tentativas, com dez segundos entre tentativas para Trystero, PeerJS e Wisp. O EaglerCraft Relay usa perfil mais conservador de até três tentativas, com vinte segundos entre elas, para reduzir pressão sobre limites de ping por IP. Isso pode acordar serviços no Render Free e manter atividade, consumindo horas de instância; não remove limites do plano gratuito. O agendamento do GitHub é best-effort.
+O workflow roda a cada cinco minutos (menor cadência suportada pelo agendador do GitHub Actions); o processo só abre conexões quando o intervalo de cada serviço vence. O padrão permanece cinco minutos. Cada ciclo usa até oito tentativas, com dez segundos entre tentativas. O EaglerCraft Relay usa perfil mais conservador de até três tentativas, com vinte segundos entre elas, para reduzir pressão sobre limites de ping por IP; o MWC Proxy também é limitado a três tentativas, porque cada tentativa cria um túnel novo e a API de conexão não expõe liberação de túnel — o servidor MWC precisa expirar túneis não anexados ou desconectados. Isso pode acordar serviços no Render Free e manter atividade, consumindo horas de instância; não remove limites do plano gratuito. O agendamento do GitHub é best-effort.
 
 ## Execução local
 
@@ -175,7 +192,11 @@ O Node.js 22 carrega as variáveis do `.env` pelo parâmetro `--env-file`. Em um
 - EaglerSPRelay recebe somente um pacote ping oficial e não cria mundos.
 - Wisp negocia versão sem abrir streams para destinos externos.
 - O workflow de monitoramento e a geração da Status Page usam o token efêmero `github.token`, com permissões de Issues estritamente limitadas; a sincronização manual do lockfile recebe `contents: write` somente no job que atualiza a branch. O checkout usa `persist-credentials: false`.
-- O teste de transporte WebSocket genérico continua disponível em `src/check-websocket.js`, mas os quatro probes usam clientes ou mensagens de protocolo próprios.
+- O teste de transporte WebSocket genérico continua disponível em `src/check-websocket.js`, mas os oito probes usam clientes ou mensagens de protocolo próprios.
+
+## CI e cobertura
+
+O workflow de CI roda `pnpm check` (sintaxe de todos os módulos e testes), a suíte de testes e o teste de integração PeerJS com PeerServer local, publicando a cobertura no Coveralls. Não há lint/format configurados além da checagem de sintaxe.
 
 ## Licença
 
@@ -198,7 +219,7 @@ As probes PeerJS e Trystero executam os clientes de protocolo em processos filho
 
 ## Notificações externas
 
-As notificações são enviadas somente quando um incidente é confirmado ou recuperado. Os destinos suportados são **Discord, Telegram e webhook personalizado**; não há integrações com e-mail, Slack ou outros serviços.
+As notificações são enviadas somente quando um incidente é confirmado ou recuperado. As transições são persistidas antes da entrega em uma **outbox durável** (comentários marcados na issue de métricas): destinos que falham permanecem pendentes e são tentados novamente nos ciclos seguintes, sem reenviar para destinos já entregues. Os destinos suportados são **Discord, Telegram e webhook personalizado**; não há integrações com e-mail, Slack ou outros serviços.
 
 | Destino | Actions Variable | Actions Secret |
 |---|---|---|
@@ -244,12 +265,12 @@ O monitor continua executando as probes reais de protocolo a partir do runner do
 
 ## Minecraft Java, EaglerXPaper e túneis WebSocket
 
-A partir da branch de monitoramento estendida, quatro probes independentes complementam Trystero, EaglerSPRelay, PeerJS e Wisp:
+Quatro probes Minecraft independentes complementam Trystero, EaglerSPRelay, PeerJS e Wisp:
 
 - **Paper 1.21.x:** Java Server List Ping (handshake, Status Request/Response e Ping/Pong correspondente) por TCP. Não autentica, não entra no servidor e não ocupa slot. Configure `MINECRAFT_PAPER_HOST`, `MINECRAFT_PAPER_PORT` e `MINECRAFT_PAPER_PROTOCOL_VERSION`; `MINECRAFT_PAPER_EXPECTED_VERSION` é opcional para validar a versão anunciada. O padrão de protocolo `767` corresponde ao Java 1.21/1.21.1; ajuste para a versão efetiva do servidor.
 - **EaglerXPaper:** consulta somente o MOTD com `accept:motd.noicon` e valida a resposta JSON. Configure `EAGLERXPAPER_WS_URL`; a opção MOTD do EaglerXPaper precisa estar habilitada no servidor.
 - **WebSocket Proxy Paper:** abre o WebSocket do plugin `zardoy/websocket-proxy-paper-plugin` e executa um SLP real através do túnel binário até o Paper. Configure `MCRAFT_WEBSOCKET_PROXY_PAPER_WS_URL`, `MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_HOST` e `MCRAFT_WEBSOCKET_PROXY_PAPER_TARGET_PORT` com o destino efetivo configurado no plugin.
-- **MWC Proxy:** consulta `GET /api/vm/net/connect`, cria um túnel com `POST /api/vm/net/connect` para um destino fixo e executa o mesmo SLP pelo `/socket?token=...`. Configure `MWC_PROXY_BASE_URL`, `MWC_PROXY_TARGET_HOST`, `MWC_PROXY_TARGET_PORT` e, se necessário, `MWC_PROXY_URL_ROOT`. A allowlist `options.to` do MWC precisa permitir exatamente esse destino.
+- **MWC Proxy:** consulta `GET /api/vm/net/connect`, cria um túnel com `POST /api/vm/net/connect` para um destino fixo e executa o mesmo SLP pelo `/socket?token=...`. Configure `MWC_PROXY_BASE_URL` (obrigatoriamente `https://`/`wss://` fora de loopback, pois o token do túnel trafega nela), `MWC_PROXY_TARGET_HOST`, `MWC_PROXY_TARGET_PORT` e, se necessário, `MWC_PROXY_URL_ROOT`. A allowlist `options.to` do MWC precisa permitir exatamente esse destino. As respostas JSON da API são lidas com limite de 64 KiB antes do parse.
 
 As novas sondas são opt-in: deixe o toggle vazio para ativar pela presença da configuração, ou use `true`/`false` explicitamente. Os intervalos individuais herdam `WS_MONITOR_INTERVAL_MINUTES` e respeitam a cadência mínima de cinco minutos do GitHub Actions.
 
