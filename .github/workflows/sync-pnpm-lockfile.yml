@@ -12,6 +12,8 @@ concurrency:
 
 jobs:
   sync:
+    permissions:
+      contents: write
     # Keep the default branch protected from direct workflow commits.
     if: github.ref != 'refs/heads/principal'
     runs-on: ubuntu-latest
@@ -45,7 +47,7 @@ jobs:
 
       - name: Commit and push lockfile when changed or missing from Git
         env:
-          GH_TOKEN: ${{ secrets.CM_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
           if [ -z "$(git status --porcelain -- pnpm-lock.yaml)" ]; then
