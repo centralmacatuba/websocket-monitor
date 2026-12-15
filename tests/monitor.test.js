@@ -295,3 +295,52 @@ test('invalid MWC target port and plain-http base URL are configuration errors',
     assert.equal(probeCalls, 0)
   }
 })
+
+test('logs the sanitized probe error message alongside the failure code', async () => {
+  const { log, entries } = createLog()
+  let published
+  const code = await runMonitor({
+    ...urls,
+    EAGLERCRAFT_RELAY_MONITOR_ENABLED: 'false',
+    MCRAFT_P2P_PEERJS_MONITOR_ENABLED: 'false',
+    EAGLERCRAFT_WISP_MONITOR_ENABLED: 'false',
+    GITHUB_TOKEN: 'test-token',
+    GITHUB_REPOSITORY: 'owner/repo',
+  }, {
+    log,
+    force: true,
+    maxAttempts: 1,
+    probes: {
+      'mcraft-p2p': async () => {
+        throw new TypeError('room.makeAction is not a function at wss://relay.example.test/?token=secret-value')
+      },
+    },
+    publishHistory: async (results) => { published = results; return { notifications: [] } },
+  })
+  assert.equal(code, 1)
+  const down = entries.warn.find((message) => message.includes('[DOWN]'))
+  assert.match(down, /probe_failed \(tentativa 1\/1\) — TypeError: room\.makeAction is not a function/)
+  assert.equal(down.includes('secret-value'), false)
+  const result = published.find((item) => item.service === 'mcraft-p2p')
+  assert.equal(result.failureCode, 'probe_failed')
+  assert.match(result.failureMessage, /room\.makeAction is not a function/)
+  assert.equal(result.failureMessage.includes('secret-value'), false)
+})
+
+test('success log stays unchanged and carries no error detail', async () => {
+  const { log, entries } = createLog()
+  const code = await runMonitor({
+    ...urls,
+    EAGLERCRAFT_RELAY_MONITOR_ENABLED: 'false',
+    MCRAFT_P2P_PEERJS_MONITOR_ENABLED: 'false',
+    EAGLERCRAFT_WISP_MONITOR_ENABLED: 'false',
+  }, {
+    log,
+    force: true,
+    maxAttempts: 1,
+    probes: { 'mcraft-p2p': async () => ({ elapsedMs: 7 }) },
+  })
+  assert.equal(code, 0)
+  assert.match(entries.info.find((message) => message.includes('[UP]')), /transporte \+ protocolo OK \(7 ms; tentativa 1\/1\)$/)
+  assert.equal(entries.warn.length, 0)
+})

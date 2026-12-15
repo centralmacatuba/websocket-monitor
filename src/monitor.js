@@ -10,6 +10,7 @@ import { checkEaglerXPaper } from './probes/eaglerxpaper.js'
 import { checkWebSocketProxyPaper } from './probes/websocket-proxy-paper.js'
 import { assertMwcProxyBaseUrl, checkMwcProxy } from './probes/mwc-proxy.js'
 import { publishGitHubHistory } from './github-history.js'
+import { formatProbeError } from './probe-error.js'
 
 const SERVICES = [
   { id: 'mcraft-p2p', name: 'Mcraft P2P (Trystero)', urlKey: 'MCRAFT_P2P_WS_URL', enabledKey: 'MCRAFT_P2P_MONITOR_ENABLED', intervalKey: 'MCRAFT_P2P_MONITOR_INTERVAL_MINUTES', probe: checkTrystero },
@@ -143,6 +144,7 @@ async function runService(service, url, options) {
   const effectiveRetryDelayMs = service.retryDelayMs ?? retryDelayMs
 
   let lastFailureCode = 'probe_failed'
+  let lastFailureMessage = ''
   for (let attempt = 1; attempt <= effectiveMaxAttempts; attempt += 1) {
     const attemptStartedAt = Date.now()
     try {
@@ -152,13 +154,16 @@ async function runService(service, url, options) {
       return { ok: true, service: service.id, name: service.name, attempts: attempt, ...result, elapsedMs }
     } catch (error) {
       lastFailureCode = classifyProbeError(error)
-      safeLog(log, 'warn', `[DOWN] ${service.name}: ${lastFailureCode} (tentativa ${attempt}/${effectiveMaxAttempts})`)
+      // Sanitized diagnostic detail for the job log only. failureCode remains
+      // the stable signal persisted in metrics/incidents/status page.
+      lastFailureMessage = formatProbeError(error)
+      safeLog(log, 'warn', `[DOWN] ${service.name}: ${lastFailureCode} (tentativa ${attempt}/${effectiveMaxAttempts}) — ${lastFailureMessage}`)
       if (attempt < effectiveMaxAttempts) await new Promise((resolveSleep) => setTimeout(resolveSleep, effectiveRetryDelayMs))
     }
   }
 
-  safeLog(log, 'error', `[FAIL] ${service.name}: indisponível após ${effectiveMaxAttempts} tentativas`)
-  return { ok: false, service: service.id, name: service.name, attempts: effectiveMaxAttempts, elapsedMs: null, failureCode: lastFailureCode }
+  safeLog(log, 'error', `[FAIL] ${service.name}: indisponível após ${effectiveMaxAttempts} tentativas — ${lastFailureCode}: ${lastFailureMessage}`)
+  return { ok: false, service: service.id, name: service.name, attempts: effectiveMaxAttempts, elapsedMs: null, failureCode: lastFailureCode, failureMessage: lastFailureMessage }
 }
 
 /**
@@ -180,8 +185,8 @@ export async function monitorTarget(target, options = {}) {
       const result = await check(target.url, { connectTimeoutMs, pongTimeoutMs })
       log.info?.(`[UP] ${target.name}: WebSocket Ping/Pong OK (${result.elapsedMs} ms; tentativa ${attempt}/${maxAttempts})`)
       return { ...result, ok: true, attempts: attempt }
-    } catch {
-      log.warn?.(`[DOWN] ${target.name}: WebSocket indisponível (tentativa ${attempt}/${maxAttempts})`)
+    } catch (error) {
+      log.warn?.(`[DOWN] ${target.name}: WebSocket indisponível (tentativa ${attempt}/${maxAttempts}) — ${formatProbeError(error)}`)
       if (attempt < maxAttempts) await new Promise((resolveSleep) => setTimeout(resolveSleep, retryDelayMs))
     }
   }

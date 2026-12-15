@@ -1,5 +1,6 @@
 import { joinRoom } from '@trystero-p2p/ws-relay'
 import { RTCPeerConnection } from 'werift'
+import { serializeProbeError } from '../probe-error.js'
 
 const role = process.env.CM_TRYSTERO_ROLE || 'responder'
 const startedAt = Date.now()
@@ -41,7 +42,7 @@ async function main() {
       if (settled) return
       settled = true
       await cleanup()
-      if (process.connected) process.send(error ? { type: 'error' } : { type: 'done', elapsedMs: Date.now() - startedAt }, () => process.exit(error ? 2 : 0))
+      if (process.connected) process.send(error ? { type: 'error', error: serializeProbeError(error) } : { type: 'done', elapsedMs: Date.now() - startedAt }, () => process.exit(error ? 2 : 0))
       else process.exit(error ? 2 : 0)
     }
     action.onMessage = async (message) => {
@@ -66,7 +67,7 @@ async function main() {
       if (finished) return
       finished = true
       await cleanup()
-      if (process.connected) process.send(error ? { type: 'error' } : { type: 'done' }, () => process.exit(error ? 2 : 0))
+      if (process.connected) process.send(error ? { type: 'error', error: serializeProbeError(error) } : { type: 'done' }, () => process.exit(error ? 2 : 0))
       else process.exit(error ? 2 : 0)
     }
     action.onMessage = async (message) => {
@@ -96,8 +97,15 @@ async function main() {
   if (process.connected) process.send({ type: 'ready' })
 }
 
-main().catch(async () => {
+async function reportFatal(error) {
   await cleanup()
-  if (process.connected) process.send({ type: 'error' })
-  process.exit(2)
-})
+  if (process.connected) process.send({ type: 'error', error: serializeProbeError(error) }, () => process.exit(2))
+  else process.exit(2)
+}
+
+// Library failures can surface outside main()'s promise (event handlers,
+// unhandled rejections); report them instead of dying silently on ignored stdio.
+process.once('unhandledRejection', reportFatal)
+process.once('uncaughtException', reportFatal)
+
+main().catch(reportFatal)

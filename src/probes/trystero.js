@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { joinRoom } from '@trystero-p2p/ws-relay'
 import { RTCPeerConnection } from 'werift'
+import { reviveProbeError } from '../probe-error.js'
 
 const APP_ID = 'centralmacatuba-websocket-monitor'
 const workerPath = resolve(dirname(fileURLToPath(import.meta.url)), 'trystero-worker.js')
@@ -57,7 +58,7 @@ async function checkTrysteroInProcess(url, { timeoutMs = 15_000, joinRoomImpl = 
     let rejectChildReady
     const childReady = new Promise((resolveReady, rejectReady) => {
       rejectChildReady = rejectReady
-      child.once('message', (message) => message?.type === 'ready' ? resolveReady() : rejectReady(new Error('Trystero worker failed to initialize')))
+      child.once('message', (message) => message?.type === 'ready' ? resolveReady() : rejectReady(reviveProbeError(message?.error, 'Trystero worker failed to initialize')))
       child.once('error', rejectReady)
       child.once('exit', (code) => { if (code !== 0) rejectReady(new Error('Trystero worker exited during startup')) })
     })
@@ -152,7 +153,7 @@ export async function checkTrystero(url, options = {}) {
     const cleanup = () => clearTimeout(timer)
     child.on('message', (value) => {
       if (value?.type === expected) { cleanup(); resolveWait(value) }
-      else if (value?.type === 'error') { cleanup(); rejectWait(new Error('Trystero worker failed')) }
+      else if (value?.type === 'error') { cleanup(); rejectWait(reviveProbeError(value.error, 'Trystero worker failed')) }
     })
     child.once('error', (error) => { cleanup(); rejectWait(error) })
     child.once('exit', (code) => { if (code !== 0) { cleanup(); rejectWait(new Error('Trystero worker exited unexpectedly')) } })
