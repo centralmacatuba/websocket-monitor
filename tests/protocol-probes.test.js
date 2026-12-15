@@ -444,3 +444,54 @@ test('Trystero production wrapper isolates both relay participants in child proc
   assert.deepEqual(children.map((item) => item.role), ['responder', 'initiator'])
   assert.ok(children.every((item) => item.child.exitCode === 0))
 })
+
+test('Trystero worker error detail propagates through IPC instead of a generic failure', async () => {
+  const forkImpl = (_path, _args, options) => {
+    const child = new EventEmitter()
+    child.exitCode = null
+    child.signalCode = null
+    child.connected = true
+    child.send = () => {}
+    child.kill = (signal) => {
+      child.signalCode = signal
+      queueMicrotask(() => child.emit('exit', null, signal))
+    }
+    if (options.env.CM_TRYSTERO_ROLE === 'initiator') {
+      queueMicrotask(() => child.emit('message', {
+        type: 'error',
+        error: { name: 'TypeError', message: 'room.makeAction is not a function', code: 'JOIN_FAILED' },
+      }))
+    } else {
+      queueMicrotask(() => child.emit('message', { type: 'ready' }))
+    }
+    return child
+  }
+  await assert.rejects(
+    checkTrystero('wss://relay.example.test', { timeoutMs: 100, forkImpl }),
+    (error) => {
+      assert.match(error.message, /Trystero worker failed: room\.makeAction is not a function/)
+      assert.equal(error.code, 'JOIN_FAILED')
+      return true
+    },
+  )
+})
+
+test('PeerJS worker error detail propagates through IPC', async () => {
+  const child = new EventEmitter()
+  child.exitCode = null
+  child.signalCode = null
+  child.connected = true
+  child.send = () => queueMicrotask(() => child.emit('message', {
+    type: 'error',
+    error: { message: 'PeerJS registration rejected', code: 'PEER_REJECTED' },
+  }))
+  child.kill = (signal) => { child.signalCode = signal }
+  await assert.rejects(
+    checkPeerJs('https://peer.example.test/peerjs', { timeoutMs: 100, forkImpl: () => child }),
+    (error) => {
+      assert.match(error.message, /PeerJS probe process failed: PeerJS registration rejected/)
+      assert.equal(error.code, 'PEER_REJECTED')
+      return true
+    },
+  )
+})

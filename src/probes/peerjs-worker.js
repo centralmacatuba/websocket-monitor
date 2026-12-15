@@ -1,4 +1,5 @@
 import { checkPeerJsInProcess } from './peerjs.js'
+import { serializeProbeError } from '../probe-error.js'
 
 process.once('message', async (message) => {
   if (message?.type !== 'probe' || typeof message.url !== 'string') process.exit(2)
@@ -7,7 +8,7 @@ process.once('message', async (message) => {
     if (process.connected) process.send({ type: 'result', result }, () => process.exit(0))
     else process.exit(0)
   } catch (error) {
-    if (process.connected) process.send({ type: 'error', error: error instanceof Error ? error.message : 'PeerJS probe failed' }, () => process.exit(1))
+    if (process.connected) process.send({ type: 'error', error: serializeProbeError(error) }, () => process.exit(1))
     else process.exit(1)
   }
 })

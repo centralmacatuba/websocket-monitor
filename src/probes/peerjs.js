@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { reviveProbeError } from '../probe-error.js'
 
 function withTimeout(promise, timeoutMs, message) {
   let timer
@@ -154,7 +155,7 @@ export async function checkPeerJs(url, options = {}) {
       child.once('message', (message) => {
         cleanup()
         if (message?.type === 'result') resolveResult(message.result)
-        else rejectResult(new Error(message?.error || 'PeerJS probe process failed'))
+        else rejectResult(reviveProbeError(message?.error, 'PeerJS probe process failed'))
       })
       child.once('error', (error) => { cleanup(); rejectResult(error) })
       child.once('exit', (code) => {
