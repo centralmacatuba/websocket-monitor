@@ -18,8 +18,8 @@ importers:
         specifier: 1.5.5
         version: 1.5.5
       werift:
-        specifier: 0.28.0
-        version: 0.28.0
+        specifier: 0.29.3
+        version: 0.29.3
       ws:
         specifier: 8.23.1
         version: 8.23.1(bufferutil@4.2.0)
@@ -113,8 +113,8 @@ packages:
     resolution: {integrity: sha512-1AQO+d4ElfVSXyzNVTOewgGT/tAomwwztX/6e3totvyyzXPvXIIuUUjAmyZGbKBKbZOXauuJooZm3g6IuFuiNQ==}
     engines: {node: '>=6.0.0', npm: '>=3.10.0'}
 
-  werift@0.28.0:
-    resolution: {integrity: sha512-Ro4r5OOtcLgx4VbrXGRS80sNZHptLIyJ2o/EGOj6dyRksTbiTLbtP/u2psDIpsXUOYl3vW+aK3YBPsKPl9SxJw==}
+  werift@0.29.3:
+    resolution: {integrity: sha512-KIuCDgWLQn9vbVJKnD9dU8qp4a7bAvXsO7k2z5UWroI1OqKmZOR2J1Bj7/Jw9D9a3/I/++hZfHXOLLhkS7S78g==}
     engines: {node: '>=22'}
 
   ws@8.23.1:
@@ -210,7 +210,7 @@ snapshots:
     dependencies:
       sdp: 3.2.0
 
-  werift@0.28.0:
+  werift@0.29.3:
     dependencies:
       buffer: 6.0.3
       mediabunny: 1.66.4
