@@ -12,8 +12,8 @@ importers:
         specifier: 0.5.4
         version: 0.5.4
       '@trystero-p2p/ws-relay':
-        specifier: 0.27.0
-        version: 0.27.0(ws@8.23.2(bufferutil@4.2.0))
+        specifier: 0.26.0
+        version: 0.26.0(bufferutil@4.2.0)
       peerjs:
         specifier: 1.5.5
         version: 1.5.5
@@ -37,24 +37,23 @@ packages:
     resolution: {integrity: sha512-h9u4u/jiIRKbq25PM+zymTyW6bhTzELvOoUd+AvYriWOAKpLGnIamaET3pnHYoI5iYphAHBI4ayx0MehR+VVPQ==}
     engines: {node: '>= 10'}
 
-  '@trystero-p2p/core@0.27.0':
-    resolution: {integrity: sha512-8e85VEYLMOUSwBZDr9D+StbMrRYQRWn1egWvgdqHG1OwO//eZEwG9CvslY60D+Yqnq8XhkDobuIdXdBjNu/gnA==}
-    engines: {node: '>=22'}
+  '@trystero-p2p/core@0.26.0':
+    resolution: {integrity: sha512-CZpeXPgfbDdFKrGxfD98F9tn/fTjya4mQ2o/Ax6H0qpBaJXCBz5+jyPtjsYEPAAcKRK/btOatCetFiQ5qIMCOA==}
 
-  '@trystero-p2p/ws-relay@0.27.0':
-    resolution: {integrity: sha512-mUj8kkQE9xLB4wQWx4h8MMTFKR5/llLqWzU51Wun9Bp+hLN4ethe31lDLgN6foJW8maMzAX/5dWXpaefSVOPHQ==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      ws: ^8.0.0
-    peerDependenciesMeta:
-      ws:
-        optional: true
+  '@trystero-p2p/ws-relay@0.26.0':
+    resolution: {integrity: sha512-jV1zLCiJ0Tu3ZEExTPRTV5uynICgwI2yJqdT6VR0YPHEx5xPGkzEjh/ixkPM7/8Psbwwxa3UtGMsHTUXrBWqqA==}
 
   '@types/dom-mediacapture-transform@0.1.12':
     resolution: {integrity: sha512-d7/QsLRwF864A5mgIM/YrfiglHoYn7zgCcAoJgW404r+2DwnNr7EBbLnCWpmOMgH8y0te73L1AV6H1bmauaWFw==}
 
   '@types/dom-webcodecs@0.1.13':
     resolution: {integrity: sha512-O5hkiFIcjjszPIYyUSyvScyvrBoV3NOEEZx/pMlsu44TKzWNkLVBBxnxJz42in5n3QIolYOcBYFCPZZ0h8SkwQ==}
+
+  '@types/node@26.6.12':
+    resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
@@ -109,6 +108,9 @@ packages:
   thunky@1.1.0:
     resolution: {integrity: sha512-eHY7nBftgThBqOyHGVN+l8gF0BucP09fMo0oO/Lb0w1OF80dJv+lDVpXG60WMQvkcxAkNybKsrEIE3ZtKGmPrA==}
 
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
+
   webrtc-adapter@9.0.1:
     resolution: {integrity: sha512-1AQO+d4ElfVSXyzNVTOewgGT/tAomwwztX/6e3totvyyzXPvXIIuUUjAmyZGbKBKbZOXauuJooZm3g6IuFuiNQ==}
     engines: {node: '>=6.0.0', npm: '>=3.10.0'}
@@ -144,19 +146,30 @@ snapshots:
 
   '@msgpack/msgpack@2.8.0': {}
 
-  '@trystero-p2p/core@0.27.0': {}
+  '@trystero-p2p/core@0.26.0': {}
 
-  '@trystero-p2p/ws-relay@0.27.0(ws@8.23.2(bufferutil@4.2.0))':
+  '@trystero-p2p/ws-relay@0.26.0(bufferutil@4.2.0)':
     dependencies:
-      '@trystero-p2p/core': 0.27.0
-    optionalDependencies:
+      '@trystero-p2p/core': 0.26.0
+      '@types/ws': 8.18.2
       ws: 8.23.2(bufferutil@4.2.0)
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@types/dom-mediacapture-transform@0.1.12':
     dependencies:
       '@types/dom-webcodecs': 0.1.13
 
   '@types/dom-webcodecs@0.1.13': {}
+
+  '@types/node@26.6.12':
+    dependencies:
+      undici-types: 8.9.0
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.12
 
   base64-js@1.5.1: {}
 
@@ -205,6 +218,8 @@ snapshots:
   sdp@3.2.0: {}
 
   thunky@1.1.0: {}
+
+  undici-types@8.9.0: {}
 
   webrtc-adapter@9.0.1:
     dependencies:
