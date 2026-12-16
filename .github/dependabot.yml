@@ -10,6 +10,13 @@ updates:
       - centralmacatuba
       - desenvolvedor-ee
       - desenvolvedoree-bot
+    ignore:
+      # 0.27+ usa protocolo incompatível com o servidor 0.26.0 e o cliente
+      # oficial 0.25.4 — só subir numa migração coordenada (ver mcraft#36)
+      - dependency-name: "@trystero-p2p/ws-relay"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
 
   - package-ecosystem: github-actions
     directory: /
