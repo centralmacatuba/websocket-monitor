@@ -21,8 +21,8 @@ importers:
         specifier: 0.29.4
         version: 0.29.4
       ws:
-        specifier: 8.23.2
-        version: 8.23.2(bufferutil@4.2.0)
+        specifier: 8.23.3
+        version: 8.23.3(bufferutil@4.2.0)
 
 packages:
 
@@ -125,8 +125,8 @@ packages:
     resolution: {integrity: sha512-BIRjzuEvCG4ARjhJQ2QajPycWlJ+b7geZMFKJphIR6ua7ZtIqMJBhr+0mklXZnUmhDaR2St6Jz835jkRMYVLhg==}
     engines: {node: '>=22'}
 
-  ws@8.23.2:
-    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+  ws@8.23.3:
+    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -146,7 +146,7 @@ snapshots:
       bufferutil: 4.2.0
       commander: 15.1.0
       ipaddr.js: 2.5.0
-      ws: 8.23.2(bufferutil@4.2.0)
+      ws: 8.23.3(bufferutil@4.2.0)
     transitivePeerDependencies:
       - utf-8-validate
 
@@ -158,7 +158,7 @@ snapshots:
     dependencies:
       '@trystero-p2p/core': 0.26.0
       '@types/ws': 8.18.2
-      ws: 8.23.2(bufferutil@4.2.0)
+      ws: 8.23.3(bufferutil@4.2.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -247,6 +247,6 @@ snapshots:
       mediabunny: 1.66.4
       multicast-dns: 7.2.5
 
-  ws@8.23.2(bufferutil@4.2.0):
+  ws@8.23.3(bufferutil@4.2.0):
     optionalDependencies:
       bufferutil: 4.2.0
