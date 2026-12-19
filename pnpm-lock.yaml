@@ -18,8 +18,8 @@ importers:
         specifier: 1.5.5
         version: 1.5.5
       werift:
-        specifier: 0.29.3
-        version: 0.29.3
+        specifier: 0.29.4
+        version: 0.29.4
       ws:
         specifier: 8.23.2
         version: 8.23.2(bufferutil@4.2.0)
@@ -43,11 +43,17 @@ packages:
   '@trystero-p2p/ws-relay@0.26.0':
     resolution: {integrity: sha512-jV1zLCiJ0Tu3ZEExTPRTV5uynICgwI2yJqdT6VR0YPHEx5xPGkzEjh/ixkPM7/8Psbwwxa3UtGMsHTUXrBWqqA==}
 
+  '@types/dns-packet@5.6.5':
+    resolution: {integrity: sha512-qXOC7XLOEe43ehtWJCMnQXvgcIpv6rPmQ1jXT98Ad8A3TB1Ue50jsCbSSSyuazScEuZ/Q026vHbrOTVkmwA+7Q==}
+
   '@types/dom-mediacapture-transform@0.1.12':
     resolution: {integrity: sha512-d7/QsLRwF864A5mgIM/YrfiglHoYn7zgCcAoJgW404r+2DwnNr7EBbLnCWpmOMgH8y0te73L1AV6H1bmauaWFw==}
 
   '@types/dom-webcodecs@0.1.13':
     resolution: {integrity: sha512-O5hkiFIcjjszPIYyUSyvScyvrBoV3NOEEZx/pMlsu44TKzWNkLVBBxnxJz42in5n3QIolYOcBYFCPZZ0h8SkwQ==}
+
+  '@types/multicast-dns@7.2.4':
+    resolution: {integrity: sha512-ib5K4cIDR4Ro5SR3Sx/LROkMDa0BHz0OPaCBL/OSPDsAXEGZ3/KQeS6poBKYVN7BfjXDL9lWNwzyHVgt/wkyCw==}
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
@@ -115,8 +121,8 @@ packages:
     resolution: {integrity: sha512-1AQO+d4ElfVSXyzNVTOewgGT/tAomwwztX/6e3totvyyzXPvXIIuUUjAmyZGbKBKbZOXauuJooZm3g6IuFuiNQ==}
     engines: {node: '>=6.0.0', npm: '>=3.10.0'}
 
-  werift@0.29.3:
-    resolution: {integrity: sha512-KIuCDgWLQn9vbVJKnD9dU8qp4a7bAvXsO7k2z5UWroI1OqKmZOR2J1Bj7/Jw9D9a3/I/++hZfHXOLLhkS7S78g==}
+  werift@0.29.4:
+    resolution: {integrity: sha512-BIRjzuEvCG4ARjhJQ2QajPycWlJ+b7geZMFKJphIR6ua7ZtIqMJBhr+0mklXZnUmhDaR2St6Jz835jkRMYVLhg==}
     engines: {node: '>=22'}
 
   ws@8.23.2:
@@ -157,11 +163,20 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
+  '@types/dns-packet@5.6.5':
+    dependencies:
+      '@types/node': 26.6.12
+
   '@types/dom-mediacapture-transform@0.1.12':
     dependencies:
       '@types/dom-webcodecs': 0.1.13
 
   '@types/dom-webcodecs@0.1.13': {}
+
+  '@types/multicast-dns@7.2.4':
+    dependencies:
+      '@types/dns-packet': 5.6.5
+      '@types/node': 26.6.12
 
   '@types/node@26.6.12':
     dependencies:
@@ -225,8 +240,9 @@ snapshots:
     dependencies:
       sdp: 3.2.0
 
-  werift@0.29.3:
+  werift@0.29.4:
     dependencies:
+      '@types/multicast-dns': 7.2.4
       buffer: 6.0.3
       mediabunny: 1.66.4
       multicast-dns: 7.2.5
