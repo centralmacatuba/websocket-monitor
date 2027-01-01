@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@mercuryworkshop/wisp-js':
-        specifier: 0.5.4
-        version: 0.5.4
+        specifier: 0.5.5
+        version: 0.5.5
       '@trystero-p2p/ws-relay':
         specifier: 0.26.0
-        version: 0.26.0(bufferutil@4.2.0)
+        version: 0.26.0(bufferutil@4.3.0)
       peerjs:
         specifier: 1.5.5
         version: 1.5.5
@@ -22,15 +22,15 @@ importers:
         version: 0.29.4
       ws:
         specifier: 8.23.4
-        version: 8.23.4(bufferutil@4.2.0)
+        version: 8.23.4(bufferutil@4.3.0)
 
 packages:
 
   '@leichtgewicht/ip-codec@2.0.5':
     resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
 
-  '@mercuryworkshop/wisp-js@0.5.4':
-    resolution: {integrity: sha512-3pBWmg2L0oMXlwPXZOwzXWhYZjwLo+TOPL8Prv50n5fqdSFQOjWvYCapIInXSjZkJc6L6eO9/PJYMFe1DmwNfg==}
+  '@mercuryworkshop/wisp-js@0.5.5':
+    resolution: {integrity: sha512-0xRqyozIXyThUEiwjsv+a2Q7B8iuJbfJ4SmWLlvEJ1cJObcuQwKFDnhaTqQlT07QKRZw0Ld4N5rbJLEFvcBIOQ==}
     hasBin: true
 
   '@msgpack/msgpack@2.8.0':
@@ -67,8 +67,8 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  bufferutil@4.2.0:
-    resolution: {integrity: sha512-gyy58jET9kst2IGyBKb96a4Y2bPGTHXGyCd0/1eqIV3hr1Sz3VxtA8n7bXh8fLIuE2K6Z0Upax5a5Msx+HU1IQ==}
+  bufferutil@4.3.0:
+    resolution: {integrity: sha512-EwE0k1whEPu7R2PN5r6HW0MCNTYTeEc2comaQz5CcigOGapqNUfvdW2gdj48GhUOsFw+3jSo8Ofg42jRhlMMSg==}
     engines: {node: '>=6.14.2'}
 
   commander@15.1.0:
@@ -141,12 +141,12 @@ snapshots:
 
   '@leichtgewicht/ip-codec@2.0.5': {}
 
-  '@mercuryworkshop/wisp-js@0.5.4':
+  '@mercuryworkshop/wisp-js@0.5.5':
     dependencies:
-      bufferutil: 4.2.0
+      bufferutil: 4.3.0
       commander: 15.1.0
       ipaddr.js: 2.5.0
-      ws: 8.23.4(bufferutil@4.2.0)
+      ws: 8.23.4(bufferutil@4.3.0)
     transitivePeerDependencies:
       - utf-8-validate
 
@@ -154,11 +154,11 @@ snapshots:
 
   '@trystero-p2p/core@0.26.0': {}
 
-  '@trystero-p2p/ws-relay@0.26.0(bufferutil@4.2.0)':
+  '@trystero-p2p/ws-relay@0.26.0(bufferutil@4.3.0)':
     dependencies:
       '@trystero-p2p/core': 0.26.0
       '@types/ws': 8.18.2
-      ws: 8.23.4(bufferutil@4.2.0)
+      ws: 8.23.4(bufferutil@4.3.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -193,7 +193,7 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  bufferutil@4.2.0:
+  bufferutil@4.3.0:
     dependencies:
       node-gyp-build: 4.8.4
 
@@ -247,6 +247,6 @@ snapshots:
       mediabunny: 1.66.4
       multicast-dns: 7.2.5
 
-  ws@8.23.4(bufferutil@4.2.0):
+  ws@8.23.4(bufferutil@4.3.0):
     optionalDependencies:
-      bufferutil: 4.2.0
+      bufferutil: 4.3.0
